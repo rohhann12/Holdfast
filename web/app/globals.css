@@ -145,24 +145,30 @@ h1 span, h2 > span, h3 > span { opacity: 0.6; }
 .stage > :not(.display) { position: relative; z-index: 2; }
 .stage .menu-bar { background: none; }
 .stage .mac { margin-top: 15px; }
-.mac-hero .stage { padding-inline: 0 74px; }
-.mac-hero .mac { min-height: 522px; }
-.demo-note { justify-self: stretch; position: relative; z-index: 2; padding: 12px 20px; border-top: 2.5px solid var(--ink); background: var(--ink); color: #fff; font-size: 1rem; text-align: center; }
-.jobs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; padding-inline: var(--gutter); }
-.jobs button { min-height: 44px; padding: 0 17px; border: 2px solid var(--ink); border-radius: 14px; background: none; font-size: 1.05rem; font-weight: 600; }
-.jobs button:hover { background: rgb(255 255 255 / 0.4); }
-.jobs [aria-pressed='true'] { background: #fff; box-shadow: inset 0 0 0 1px var(--ink); }
-.job { align-self: flex-start; flex: 0 1 400px; margin: 92px auto 0; overflow: hidden; border-radius: 13px; background: #fff; font: 400 14px/1.4 var(--system); box-shadow: 0 0 0 1px rgb(16 38 46 / 0.28), 0 18px 44px -14px rgb(16 38 46 / 0.5); }
-.job .disk-bar { background: var(--sheet); }
-.job > div:last-child { padding: 20px 22px 22px; }
-.job > div:last-child > b { font-size: 17px; }
-.job-bar { height: 12px; margin: 14px 0 10px; overflow: hidden; border: 2px solid var(--ink); border-radius: 7px; }
-.job-bar i { display: block; height: 100%; background: var(--oilskin); transition: width 0.5s; }
-.job p { color: #3f555d; }
-.job .job-state { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgb(16 38 46 / 0.18); color: var(--ink); font-weight: 600; }
+.duo-hero .stage { justify-content: center; gap: clamp(60px, 11vw, 150px); padding-bottom: 56px; }
+.duo-hero .display { inset: 130px 84px 0 0; }
+.duo-hero .mac { min-height: 530px; margin-top: 145px; }
+.duo-hero .phone { align-self: flex-start; }
+.get-now a { white-space: nowrap; }
 
-.duo-hero .stage { justify-content: center; gap: clamp(60px, 13vw, 190px); padding-bottom: 60px; }
-.duo-hero .phone { margin-top: 74px; }
+/* What the phone tells the Mac, running down the rope between them */
+.signal { offset-rotate: 0deg; offset-distance: 0%; opacity: 0; fill: var(--ink); stroke: #fff; stroke-width: 4; animation: signal 0.55s cubic-bezier(0.4, 0, 0.3, 1); }
+@keyframes signal { 0% { offset-distance: 100%; opacity: 1; } 85% { opacity: 1; } 100% { offset-distance: 0%; opacity: 0; } }
+
+/* Wide enough for the words and the remote side by side, so the first screen shows it working */
+@media (min-width: 1260px) {
+  .duo-hero .hero-grid { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 28px; max-width: 1504px; margin-inline: auto; padding-inline: var(--gutter); }
+  .duo-hero .hero-head { justify-items: start; padding: 0 0 56px; text-align: left; }
+  .duo-hero h1 { font-size: clamp(6.9rem, 8.3vw, 8rem); }
+  .duo-hero .get .cta { justify-content: flex-start; }
+  .duo-hero .stage { align-self: end; gap: 40px; width: auto; margin-top: 0; padding-left: 30px; }
+  .duo-hero .phone { --s: 0.76; }
+}
+@media (min-width: 1400px) {
+  .duo-hero .hero-grid { gap: 40px; }
+  .duo-hero .stage { gap: 64px; padding-left: 40px; }
+  .duo-hero .phone { --s: 0.86; }
+}
 
 /* The Mac app's popover, at its real size */
 .mac { flex: none; width: 336px; }
@@ -243,9 +249,10 @@ h1 span, h2 > span, h3 > span { opacity: 0.6; }
 .ui-title { font: 800 38px/42px var(--display); }
 .timer { display: flex; align-items: center; height: 150px; font-family: var(--display); font-weight: 800; line-height: 1; }
 .timer span { display: inline-block; text-align: center; }
-.ui-line { height: 104px; margin: 18px 0 auto; touch-action: pan-y; cursor: pointer; }
-.ui-line[aria-disabled='true'] { cursor: default; }
+.ui-line { height: 104px; margin: 18px 0 0; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.ui-line:active { cursor: grabbing; }
 .ui-line svg { overflow: visible; }
+.ui-hint { margin: 10px 0 auto; padding: 0 24px; font-size: 16px; color: var(--muted); }
 .knot-label { font: 800 20px var(--display); }
 .ui-actions { display: grid; gap: 14px; padding: 0 24px; }
 .ui-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; }
@@ -268,8 +275,8 @@ h1 span, h2 > span, h3 > span { opacity: 0.6; }
 }
 .get { margin-top: 20px; }
 .get .cta { justify-content: center; }
-.get-facts { margin-top: 14px; font-weight: 600; }
-.get .fine { margin-top: 4px; }
+.get-now { margin-top: 16px; font-weight: 500; }
+.get .fine { margin-top: 8px; }
 .get .fine b { color: var(--text); }
 .get div.on-phone > * + * { margin-top: 16px; }
 .get div.on-phone { max-width: 480px; }
@@ -478,7 +485,6 @@ footer { overflow: hidden; padding-block: clamp(48px, 7vw, 110px) 44px; backgrou
 
 @media (max-width: 1269px) {
   .pick .crop { zoom: 1.25; }
-  .duo-hero .display-bar span { display: none; }
   .step { grid-template-columns: minmax(0, 336px); align-content: start; }
 }
 @media (max-width: 1100px) {
@@ -488,12 +494,11 @@ footer { overflow: hidden; padding-block: clamp(48px, 7vw, 110px) 44px; backgrou
   .hero { padding-top: 116px; }
   .display { display: none; }
   .stage { flex-direction: column; align-items: center; justify-content: flex-start; gap: 22px; width: 100%; margin-top: 22px; }
-  .mac-hero .stage { padding: 0 var(--gutter) 34px; }
-  .mac-hero .mac { min-height: 0; margin-top: 0; }
   .stage .menu-bar { background: rgb(16 38 46 / 0.14); }
-  .job { flex: none; align-self: center; width: 336px; margin: 0; }
-  .duo-hero .stage { gap: 40px; }
-  .duo-hero .phone { margin-top: 0; }
+  .duo-hero .stage { gap: 26px; }
+  .duo-hero .mac { min-height: 271px; margin-top: 0; }
+  .duo-hero .phone { align-self: center; }
+  .duo-hero .mac :is(.pop-row, .pop-session > .pop-button, .pop-session > .pop-option, .pop-note, .pop-phone, .pop-footer) { display: none; }
   .phone { --s: 0.8; }
   .basics ul { grid-template-columns: minmax(0, 1fr); }
   .basics li { min-height: 0; }
@@ -538,5 +543,5 @@ footer { overflow: hidden; padding-block: clamp(48px, 7vw, 110px) 44px; backgrou
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before, *::after { transition: none !important; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }

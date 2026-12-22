@@ -24,7 +24,7 @@ export function Basics() {
     <section id="timer" className="basics">
       <div className="wrap">
         <h2>
-          One click. <span>That’s the whole job.</span>
+          Ready today. <span>On your Mac.</span>
         </h2>
         <ul>
           <Card className="pick calm" title="Six knots." then="Pick one." text="15 minutes to 8 hours. The session starts as you click.">

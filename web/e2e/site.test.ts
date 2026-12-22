@@ -185,6 +185,26 @@ test('the hero demo runs, extends and ends', async () => {
   await demo.close();
 });
 
+test('pulling the ring on the phone changes the time on the Mac', async () => {
+  const demo = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
+  await demo.goto(base);
+  const mac = demo.getByRole('group', { name: 'Holdfast on the Mac, demo' });
+  await mac.getByRole('timer', { name: '1h left' }).waitFor();
+  const ring = demo.getByRole('slider', { name: 'Time left' });
+  const box = (await ring.boundingBox())!;
+  const at = (stop: number) => box.x + (box.width * (26 + ((390 - 68) * stop) / 6)) / 390;
+  await demo.mouse.move(at(3), box.y + 40);
+  await demo.mouse.down();
+  await demo.mouse.move(at(5), box.y + 40, { steps: 5 });
+  await mac.getByRole('timer', { name: '4h left' }).waitFor();
+  await demo.mouse.move(at(2), box.y + 40, { steps: 5 });
+  await demo.mouse.up();
+  await mac.getByRole('timer', { name: '30m left' }).waitFor();
+  await ring.press('ArrowRight');
+  await mac.getByRole('timer', { name: '45m left' }).waitFor();
+  await demo.close();
+});
+
 test('a local copy tells testers which account website to set', async () => {
   for (const path of ['/', '/account', '/device']) {
     await page.goto(base + path);

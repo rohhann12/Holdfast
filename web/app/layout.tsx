@@ -6,8 +6,8 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 
 export const metadata: Metadata = {
-  title: { default: 'Holdfast: keep your Mac awake', template: '%s | Holdfast' },
-  description: 'A free timer that stops your Mac from idling to sleep. Pro lets you start, extend and end it from your phone.',
+  title: { default: 'Holdfast: your Mac’s sleep, on remote', template: '%s | Holdfast' },
+  description: 'Keep your Mac awake from your phone, add time, and let it sleep when you’re done. The Mac timer is free. The remote is part of Pro.',
 };
 
 export const viewport: Viewport = { themeColor: '#FFC21A' };

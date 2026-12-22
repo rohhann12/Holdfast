@@ -27,8 +27,10 @@ export function short(seconds: number): string {
 
 export const clock = (time: number) => new Date(time).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
-/** A pretend session for the page's demos. It starts by itself once, unless the visitor gets there first. */
+/** A pretend session for the page's demo. The phone starts it and adds an hour, unless the visitor gets there first. */
 export function useDemoSession() {
+  /** How many times the phone has told the Mac something. */
+  const [sent, setSent] = useState(0);
   const [screenOn, setScreenOn] = useState(false);
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const [now, setNow] = useState(0);
@@ -46,8 +48,15 @@ export function useDemoSession() {
   };
 
   useEffect(() => {
-    const timer = setTimeout(() => !touched.current && start(60), prefersReducedMotion() ? 0 : 1500);
-    return () => clearTimeout(timer);
+    const still = prefersReducedMotion();
+    const send = (length: number) => {
+      if (touched.current) return;
+      start(length);
+      setSent((count) => count + 1);
+    };
+    const timers = [setTimeout(send, still ? 0 : 1200, 60)];
+    if (!still) timers.push(setTimeout(send, 3400, 120));
+    return () => timers.forEach(clearTimeout);
   }, []);
 
   useEffect(() => {
@@ -63,6 +72,8 @@ export function useDemoSession() {
     screenOn,
     setScreenOn,
     touch,
+    sent,
+    signal: () => setSent((count) => count + 1),
     hold(length: number) {
       touch();
       start(length);

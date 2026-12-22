@@ -1,9 +1,8 @@
 'use client';
 
-import Link from 'next/link';
 import { type PointerEvent, type ReactNode, useRef, useState } from 'react';
 
-import { fractionOf, hang, nearestStop, type Point, STOP_LABELS, STOPS } from '../lib/rope.ts';
+import { fractionOf, hang, minutesAt, nearestStop, type Point, STOP_LABELS, STOPS, toPath } from '../lib/rope.ts';
 import { MacDemo } from './MacDemo.tsx';
 import { MAC_SLACK, MAC_WIDTH, macEdgeY } from './MacPopover.tsx';
 import { KnotLine, lineEdgeY, lineFraction, Rope } from './Rope.tsx';
@@ -26,22 +25,19 @@ type Anchors = {
   flood: Point;
 };
 
-/** One rope through the Mac's session line, the phone's session line, and off the page. */
-function Line({ anchors, slack }: { anchors: Anchors; slack: number }) {
+/** One rope through the Mac's session line, the phone's session line, and off the page. Each `sent` runs down it to the Mac. */
+function Line({ anchors, slack, sent }: { anchors: Anchors; slack: number; sent: number }) {
   const { width, height, macLeft, macRight, left, right, scale } = anchors;
   const beside = macRight[0] < left[0];
   const macSlope = slack * ((MAC_SLACK * 4) / MAC_WIDTH);
   const phoneSlope = slack * ((SLACK * 4) / SCREEN);
   const inset = 16 * scale;
+  const between = beside ? hang(slack, macRight, [left[0] + inset, left[1]], -macSlope, phoneSlope) : null;
   return (
     <svg className="hero-line" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {macLeft && <Rope points={hang(slack, [-20, macLeft[1] - 14], macLeft, 0, macSlope)} width={10} />}
       <Rope
-        points={
-          beside
-            ? hang(slack, macRight, [left[0] + inset, left[1]], -macSlope, phoneSlope)
-            : hang(slack, macRight, [width + 20, macRight[1] - 14], -macSlope, 0)
-        }
+        points={between ?? hang(slack, macRight, [width + 20, macRight[1] - 14], -macSlope, 0)}
         width={beside ? 11 : 10}
         color={beside ? undefined : 'var(--rope-rest)'}
       />
@@ -51,6 +47,7 @@ function Line({ anchors, slack }: { anchors: Anchors; slack: number }) {
         width={13 * scale}
         color="var(--rope-rest)"
       />
+      {between && sent > 0 && <circle key={sent} className="signal" r={11} style={{ offsetPath: `path("${toPath(between)}")` }} />}
     </svg>
   );
 }
@@ -59,14 +56,15 @@ export function Hero({ children }: { children: ReactNode }) {
   const session = useDemoSession();
   const { held, left } = session;
   const [minutes, setMinutes] = useState(60);
-  const [reachable, setReachable] = useState(true);
+  const [pulling, setPulling] = useState(false);
+  const [reachable, setReachable] = useState(false);
   const [anchors, setAnchors] = useState<Anchors | null>(null);
   const hero = useRef<HTMLElement>(null);
   const macLine = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLDivElement>(null);
   const main = useRef<HTMLButtonElement>(null);
 
-  const fraction = useSpring(fractionOf(held ? left / 60 : minutes), held ? 160 : 420, held ? 20 : 34);
+  const fraction = useSpring(fractionOf(held ? left / 60 : minutes), held && !pulling ? 160 : 420, held && !pulling ? 20 : 34);
   const sag = useSpring(held ? 0 : SLACK, 520, held ? 13 : 30);
   useIsomorphicLayoutEffect(() => {
     const measure = () => {
@@ -100,16 +98,26 @@ export function Hero({ children }: { children: ReactNode }) {
   }, [held]);
 
   const pick = (event: PointerEvent<HTMLDivElement>) => {
-    if (held || (event.type === 'pointermove' && !event.buttons)) return;
+    if (event.type === 'pointermove' && !event.buttons) return;
     session.touch();
     const box = event.currentTarget.getBoundingClientRect();
-    setMinutes(nearestStop(lineFraction(SCREEN, ((event.clientX - box.left) / box.width) * SCREEN)));
+    const at = lineFraction(SCREEN, ((event.clientX - box.left) / box.width) * SCREEN);
+    if (held) session.hold(minutesAt(at));
+    else setMinutes(nearestStop(at));
+  };
+  const drop = () => {
+    if (pulling && held) session.signal();
+    setPulling(false);
   };
   const step = (by: number) => {
     session.touch();
-    setMinutes(STOPS[Math.min(STOPS.length - 1, Math.max(0, STOPS.indexOf(minutes) + by))]);
+    if (held) {
+      session.hold(Math.min(480, Math.max(15, (by > 0 ? Math.floor(left / 900) + 1 : Math.ceil(left / 900) - 1) * 15)));
+      session.signal();
+    } else setMinutes(STOPS[Math.min(STOPS.length - 1, Math.max(0, STOPS.indexOf(minutes) + by))]);
   };
 
+  const shown = held ? Math.ceil(left / 60) : minutes;
   return (
     <section
       ref={hero}
@@ -118,7 +126,7 @@ export function Hero({ children }: { children: ReactNode }) {
       style={anchors ? { ['--fx' as string]: `${anchors.flood[0]}px`, ['--fy' as string]: `${anchors.flood[1]}px` } : undefined}
     >
       <div className="flood" />
-      {anchors && <Line anchors={anchors} slack={sag / SLACK} />}
+      {anchors && <Line anchors={anchors} slack={sag / SLACK} sent={session.sent} />}
       <div className="hero-grid">
         {children}
 
@@ -134,7 +142,6 @@ export function Hero({ children }: { children: ReactNode }) {
                 <b>iPhone</b>
                 Connected
               </span>
-              <Link href="#pair" className="pop-button solid">Pair another</Link>
             </div>
             <label className="pop-option">
               Stay reachable when idle
@@ -161,32 +168,38 @@ export function Hero({ children }: { children: ReactNode }) {
                   ref={line}
                   className="ui-line"
                   role="slider"
-                  tabIndex={held ? -1 : 0}
-                  aria-label="Session length"
-                  aria-disabled={held}
-                  aria-valuemin={15}
+                  tabIndex={0}
+                  aria-label={held ? 'Time left' : 'Session length'}
+                  aria-valuemin={5}
                   aria-valuemax={480}
-                  aria-valuenow={minutes}
-                  aria-valuetext={spoken(minutes)}
+                  aria-valuenow={shown}
+                  aria-valuetext={spoken(shown)}
                   onPointerDown={(event) => {
                     event.currentTarget.setPointerCapture(event.pointerId);
+                    setPulling(true);
                     pick(event);
                   }}
                   onPointerMove={pick}
+                  onPointerUp={drop}
+                  onPointerCancel={drop}
                   onKeyDown={(event) => {
                     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-                    if (!by || held) return;
+                    if (!by) return;
                     event.preventDefault();
                     step(by);
                   }}
                 >
                   <KnotLine width={SCREEN} labels={STOP_LABELS} active={held ? undefined : STOPS.indexOf(minutes)} fraction={fraction} sag={sag} />
                 </div>
+                <p className="ui-hint">{held ? 'Pull the ring to change when it ends.' : 'Pull the ring to a time.'}</p>
                 <div className="ui-actions">
                   {held ? (
                     <div className="ui-row">
                       {[15, 30, 60].map((more) => (
-                        <button key={more} type="button" className="ui-line-button" onClick={() => session.extend(more)}>
+                        <button key={more} type="button" className="ui-line-button" onClick={() => {
+                            session.extend(more);
+                            session.signal();
+                          }}>
                           +{more < 60 ? `${more} min` : '1 h'}
                         </button>
                       ))}
@@ -201,7 +214,11 @@ export function Hero({ children }: { children: ReactNode }) {
                     ref={main}
                     type="button"
                     className="ui-main"
-                    onClick={() => (held ? session.end() : session.hold(minutes))}
+                    onClick={() => {
+                      if (held) session.end();
+                      else session.hold(minutes);
+                      session.signal();
+                    }}
                   >
                     {held ? 'End session' : 'Keep awake'}
                   </button>

@@ -87,9 +87,9 @@ export default async function Home() {
       <main>
         <Hero>
           <HeroHead
-            title="Keep your Mac awake."
-            then="From your phone."
-            lead="Set a timer and your Mac won’t idle to sleep until it’s up. That part is free. Pro lets you start, extend and end it from your phone while the Mac is online."
+            title="Your Mac’s sleep."
+            then="On remote."
+            lead="Keep your Mac awake from your phone, add time when a job runs long, and let it sleep when you’re done. No more getting stuck with a Mac that dozed off. The remote is part of Pro."
           >
             <GetHoldfast href={DMG} phoneAppUrl={iphoneAppUrl} also={<Link className="button line" href="/pro">Get Pro</Link>} />
           </HeroHead>
@@ -236,8 +236,7 @@ export default async function Home() {
 
         <PhoneApp phoneAppUrl={iphoneAppUrl}>
           <p className="lead">
-            The Mac app does the holding. The phone app is how you reach it from the sofa or the train, once your account has
-            Pro. The phone app itself is free.
+            The Mac app does the holding. The phone app is the remote, from the sofa or the train, once your account has Pro. The phone app itself is free.
           </p>
         </PhoneApp>
 
