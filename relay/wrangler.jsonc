@@ -7,7 +7,8 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["MacRelay"] }],
   "ratelimits": [
     { "name": "IP_LIMIT", "namespace_id": "3701", "simple": { "limit": 600, "period": 60 } },
-    { "name": "MAC_LIMIT", "namespace_id": "3702", "simple": { "limit": 120, "period": 60 } }
+    { "name": "MAC_LIMIT", "namespace_id": "3702", "simple": { "limit": 120, "period": 60 } },
+    { "name": "PAIR_LIMIT", "namespace_id": "3703", "simple": { "limit": 40, "period": 60 } }
   ],
   "vars": { "REPLY_TIMEOUT_MS": "10000", "STALE_MS": "60000", "ENTITLEMENT_MODE": "locked" }
 }

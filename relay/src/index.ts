@@ -1,3 +1,4 @@
+import { isPrivate, privateMac, secureTransport } from "./access";
 import { MacRelay } from "./mac-relay";
 import { cors, fail } from "./reply";
 
@@ -27,7 +28,8 @@ async function readBody(request: Request): Promise<Uint8Array<ArrayBuffer> | nul
 
 export default {
   async fetch(request, env): Promise<Response> {
-    const match = ROUTE.exec(new URL(request.url).pathname);
+    const url = new URL(request.url);
+    const match = ROUTE.exec(url.pathname);
     if (!match) return fail(404, "not_found");
     const [, macId, path] = match;
     const socket = path === "/socket";
@@ -40,10 +42,14 @@ export default {
     if (request.method !== (socket || path === "/v1/status" ? "GET" : "POST")) return fail(404, "not_found");
 
     const ip = request.headers.get("cf-connecting-ip") ?? "local";
-    const allowed =
-      (await env.IP_LIMIT.limit({ key: ip })).success &&
-      (socket || testOnly || (await env.MAC_LIMIT.limit({ key: macId })).success);
-    if (!allowed) return fail(429, "rate_limited", {}, { "Retry-After": "60" });
+    const limited = () => fail(429, "rate_limited", {}, { "Retry-After": "60" });
+    if (!(await env.IP_LIMIT.limit({ key: ip })).success) return limited();
+    if (isPrivate(env)) {
+      if (!secureTransport(url)) return fail(403, "https_required");
+      if (privateMac(env)?.macId !== macId) return fail(404, "not_found");
+    }
+    if (!socket && !testOnly && !(await env.MAC_LIMIT.limit({ key: macId })).success) return limited();
+    if (path === "/v1/pair" && !(await env.PAIR_LIMIT.limit({ key: macId })).success) return limited();
 
     let body: Uint8Array<ArrayBuffer> | null = null;
     if (request.method === "POST") {
