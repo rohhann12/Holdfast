@@ -1,6 +1,8 @@
 import AppKit
 import HoldCore
 
+if CommandLine.arguments.contains(LidGuard.argument) { LidGuard.run() }
+
 #if TEST_BUILD
 // Test hook: throwaway settings folder only. Pairs and approves without a window.
 if CommandLine.arguments.contains("--headless") {

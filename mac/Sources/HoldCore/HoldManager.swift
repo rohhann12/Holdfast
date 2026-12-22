@@ -34,6 +34,8 @@ public final class HoldManager {
   private let now: () -> Date
   private var expiry: Date?
   private var display = false
+  /// A closed built-in screen has nothing to show, whatever the session asked for.
+  private var screenClosed = false
   private var cut = false
   private var runsOut = RunsOut()
 
@@ -68,10 +70,17 @@ public final class HoldManager {
 
   private func start(seconds: Int, keepDisplayOn: Bool) throws {
     let seconds = min(seconds, onAC() ? Self.acSeconds : Self.batterySeconds)
-    try backend.acquire(seconds: seconds, keepDisplayOn: keepDisplayOn)
+    try backend.acquire(seconds: seconds, keepDisplayOn: keepDisplayOn && !screenClosed)
     expiry = now().addingTimeInterval(Double(seconds))
     display = keepDisplayOn
     cut = false
+  }
+
+  public func setScreenClosed(_ closed: Bool) {
+    guard closed != screenClosed else { return }
+    screenClosed = closed
+    guard display, let left = expiry?.timeIntervalSince(now()), left > 0 else { return }
+    try? backend.acquire(seconds: Int(left.rounded(.up)), keepDisplayOn: !closed)
   }
 
   public func release() {

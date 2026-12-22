@@ -14,6 +14,9 @@ public final class PhoneAPI {
     let cutByBattery: Bool
     let batteryPercent: Int?
     let batterySeconds: Int?
+    let lidClosed: Bool?
+    let lidMode: String?
+    let lidStop: String?
   }
 
   private let manager: HoldManager
@@ -26,6 +29,9 @@ public final class PhoneAPI {
   private var seen: [String: Date] = [:]
   public private(set) var window: PairingWindow?
   public var onChange: () -> Void = {}
+  /// Nil on a Mac without a lid.
+  public var lid: () -> LidReport? = { nil }
+  public var setLid: (Bool) -> Void = { _ in }
 
   public init(manager: HoldManager, store: DeviceStore, macId: String, macName: String,
               available: @escaping () -> Bool = { false },
@@ -114,6 +120,13 @@ public final class PhoneAPI {
         guard let end = try? JSONDecoder().decode(End.self, from: request.body) else { return (400, json(["error": "bad_request"])) }
         try manager.setRemaining(seconds: end.remainingSeconds)
         onChange()
+      case ("POST", "/v1/lid"):
+        struct Lid: Decodable { let on: Bool }
+        guard let wish = try? JSONDecoder().decode(Lid.self, from: request.body) else { return (400, json(["error": "bad_request"])) }
+        guard let report = lid() else { return (409, json(["error": "no_lid"])) }
+        guard report.mode != .setup else { return (409, json(["error": "lid_setup_needed"])) }
+        setLid(wish.on)
+        onChange()
       case ("POST", "/v1/release"):
         manager.release()
         onChange()
@@ -134,11 +147,12 @@ public final class PhoneAPI {
     } catch {
       return (500, json(["error": "storage_failed"]))
     }
-    let status = manager.status()
+    let status = manager.status(), lid = lid()
     let reply = Status(held: status.held, remainingSeconds: status.remainingSeconds,
                        keepDisplayOn: status.keepDisplayOn, available: available(),
                        power: status.onAC ? "ac" : "battery", maxSeconds: status.maxSeconds, cutByBattery: status.cutByBattery,
-                       batteryPercent: status.batteryPercent, batterySeconds: status.batterySeconds)
+                       batteryPercent: status.batteryPercent, batterySeconds: status.batterySeconds,
+                       lidClosed: lid?.closed, lidMode: lid?.mode.rawValue, lidStop: lid?.stop?.rawValue)
     return (200, (try? JSONEncoder().encode(reply)) ?? Data())
   }
 

@@ -9,6 +9,7 @@ struct PopoverView: View {
   /// Minutes picked while the rope is being dragged, and where the ring was when that began.
   @State private var dragged: Int?
   @State private var dragStart: Double?
+  @State private var askingLid = false
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var still
 
@@ -63,6 +64,7 @@ struct PopoverView: View {
         } else {
           option("Keep the screen on too", isOn: $model.keepDisplayOn)
         }
+        if let lid = model.lidReport { lidSwitch(lid) }
         if let problem = model.problem {
           Text(problem).font(.system(size: 12, weight: .semibold)).foregroundStyle(theme.danger)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,7 +79,14 @@ struct PopoverView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        Text("Closing the lid, choosing Sleep or a low battery still puts it to sleep.")
+        if let lidNote {
+          Text(lidNote).font(.system(size: 12, weight: .semibold))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Text(model.lidReport?.mode == .active
+          ? "You can close the lid now. Choosing Sleep, a low battery, heat, or changing the charger or a display while it’s closed can still put it to sleep."
+          : "Closing the lid, choosing Sleep or a low battery still puts it to sleep.")
           .font(.system(size: 11)).foregroundStyle(theme.muted)
           .fixedSize(horizontal: false, vertical: true)
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -131,6 +140,38 @@ struct PopoverView: View {
     guard let left = model.status.batterySeconds else { return model.status.batteryPercent.map { "Battery at \($0)%, no estimate yet." } }
     guard left < model.status.maxSeconds else { return nil }
     return outlasts ? "Battery will probably run out first, about \(Clock.until(left))." : "Battery should last until about \(Clock.until(left))."
+  }
+
+  @ViewBuilder private func lidSwitch(_ lid: LidReport) -> some View {
+    if askingLid {
+      VStack(alignment: .leading, spacing: 8) {
+        Text("Closed, it keeps running and gets warm. Don’t put it in a bag or cover it.")
+          .font(.system(size: 13, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+          Button("Cancel") { askingLid = false }.buttonStyle(BlockButton(theme: theme, wide: true))
+          Button("Turn on") {
+            askingLid = false
+            model.acceptLidWarning()
+          }
+          .buttonStyle(BlockButton(theme: theme, kind: .solid, wide: true))
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    } else {
+      option("Keep going with the lid closed", isOn: Binding(get: { lid.mode != .off && lid.mode != .setup && lid.stop == nil }, set: { on in
+        if on && lid.mode == .setup { askingLid = true } else { model.setLid(on) }
+      }))
+    }
+  }
+
+  private var lidNote: String? {
+    switch model.lidReport?.stop {
+    case .battery: return "Closed-lid mode stopped at \(LidProtection.lowestPercent)% battery."
+    case .heat: return "Closed-lid mode stopped because the Mac got too hot."
+    case .slept: return "The Mac slept with the lid closed. Changing the charger or a display can cause that."
+    case .refused: return "macOS didn’t accept closed-lid mode, so it’s off."
+    case nil: return nil
+    }
   }
 
   private func reachable(_ index: Int) -> Bool { Stops.minutes[index] * 60 <= model.status.maxSeconds }
