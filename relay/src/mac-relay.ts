@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { isPrivate, privateMac } from "./access";
 import { fail, reply } from "./reply";
 import { grantExpiry } from "./grant";
 
@@ -44,7 +45,9 @@ export class MacRelay extends DurableObject<Env> {
 
   private async isMac(request: Request): Promise<boolean> {
     const hash = await this.tokenHash(request);
-    return hash !== null && hash === (await this.ctx.storage.get<string>("tokenHash"));
+    if (hash === null) return false;
+    if (isPrivate(this.env) && hash !== privateMac(this.env)?.tokenHash) return false;
+    return hash === (await this.ctx.storage.get<string>("tokenHash"));
   }
 
   private async setGrant(request: Request, macId: string): Promise<Response> {
@@ -70,8 +73,10 @@ export class MacRelay extends DurableObject<Env> {
     const hash = await this.tokenHash(request);
     if (!hash) return fail(401, "unauthorized");
 
-    const stored = await this.ctx.storage.get<string>("tokenHash");
-    if (stored && stored !== hash) return fail(401, "unauthorized");
+    const expected = isPrivate(this.env)
+      ? privateMac(this.env)?.tokenHash
+      : ((await this.ctx.storage.get<string>("tokenHash")) ?? hash);
+    if (expected !== hash) return fail(401, "unauthorized");
 
     for (const old of this.ctx.getWebSockets()) this.drop(old, 4000, "replaced");
     const now = Date.now();

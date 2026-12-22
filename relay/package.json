@@ -10,7 +10,7 @@
     "types": "wrangler types --strict-vars false",
     "typecheck": "wrangler types --strict-vars false && tsc --noEmit",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy -c wrangler.private.jsonc"
   },
   "devDependencies": {
     "typescript": "^7.1.2",

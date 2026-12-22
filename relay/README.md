@@ -4,7 +4,7 @@ Cloudflare Worker that tunnels the phone's HTTPS requests to the Mac over a WebS
 One Durable Object per `macId`. Phone and Mac sign with HMAC end to end; the relay holds no device key,
 queues nothing and retries nothing. It cannot wake a sleeping Mac. It does not log bodies.
 
-Not deployed.
+Local by default. The one deployment is the private test described below.
 
 ## Run locally
 
@@ -44,7 +44,7 @@ Unsigned relay errors:
 | 403 | `remote_locked` | `pair`, `hold`, `extend`, `set-end`, `lid` on a Mac without entitlement |
 | 503 | `mac_offline` (+`lastSeen`) | Not delivered to the Mac |
 | 504 | `mac_timeout` | Delivered, outcome unknown; re-read status |
-| 429 | `rate_limited` (+`Retry-After`) | 120/min per Mac, 600/min per IP, 8 in flight |
+| 429 | `rate_limited` (+`Retry-After`) | 120/min per Mac, 40/min pair attempts, 600/min per IP, 8 in flight |
 | 413 / 400 / 404 | `too_large` / `bad_request` / `not_found` | Body over 4 KB, not UTF-8, unknown route |
 
 ## Entitlement (`ENTITLEMENT_MODE`)
@@ -67,18 +67,21 @@ usable until the last grant expires if the Mac does not post `null`.
 
 For local runs `ENTITLEMENT_SECRET` lives in the untracked `.dev.vars`, shared with the account server only.
 
-## Deploying (not done; needs Rohan's go-ahead)
+## Private online test (`wrangler.private.jsonc`)
 
-1. `npx wrangler login` with the Cloudflare account that will own it.
-2. `npm run typecheck && npm test`
-3. `npm run deploy`. SQLite-backed Durable Objects and rate limit bindings are used; check current plan limits
-   and pricing before deploying, so nothing paid is enabled by accident.
-4. Put the printed `https://holdfast-relay.<subdomain>.workers.dev` origin in the Mac app; the QR carries it to the phone.
+One Worker, `holdfast-relay`, for one Mac. It runs the demo unlock, so `ACCESS=private` admits only the Mac named
+in two Wrangler secrets. Every other `macId` gets 404, another token gets 401, plain http gets 403, and with either
+secret missing everything is refused. Observability (logs) and preview URLs are off.
 
-The deployed config has `ENTITLEMENT_MODE=locked`, so pair, hold and extend are refused. `web` mode would
-also need a deployed account server and `npx wrangler secret put ENTITLEMENT_SECRET`. To try a phone over mobile data before real entitlement exists, a separate throwaway test
-deployment would be needed: `npx wrangler deploy --name holdfast-relay-test --var ENTITLEMENT_MODE:test`.
-There anyone can unlock their own Mac, which is why it must not be the production Worker.
+    npm run typecheck && npm test
+    npm run deploy
+    npx wrangler secret put ALLOWED_MAC_ID -c wrangler.private.jsonc             # the Mac's 32 hex macId
+    npx wrangler secret put ALLOWED_MAC_TOKEN_SHA256 -c wrangler.private.jsonc   # hex SHA-256 of its macToken
+
+Turn it off, keeping the Worker: `npx wrangler secret delete ALLOWED_MAC_ID -c wrangler.private.jsonc`.
+Remove it completely: `npx wrangler delete -c wrangler.private.jsonc`.
+
+Do not add `ENTITLEMENT_MODE=test` to a deployment without `ACCESS=private`.
 
 ## Before a real deployment
 
