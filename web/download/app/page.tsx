@@ -4,8 +4,8 @@ import { GetHoldfast, Install, PhoneApp } from '../../components/MacDownload.tsx
 import { MacHero } from '../../components/MacHero.tsx';
 import { Mark } from '../../components/Mark.tsx';
 import { HeroHead } from '../../components/Stage.tsx';
+import { Wordmark } from '../../components/Wordmark.tsx';
 import { PHONE_APP_URL } from '../config.ts';
-import { Footer } from '../Page.tsx';
 
 const DMG = '/Holdfast.dmg';
 
@@ -55,10 +55,13 @@ export default function Download() {
         </PhoneApp>
         <Questions items={QUESTIONS} />
       </main>
-      <Footer>
-        <DownloadButton href={DMG} />
-        <SendToMac />
-      </Footer>
+      <footer className="held">
+        <Wordmark />
+        <div className="wrap foot">
+          <DownloadButton href={DMG} />
+          <SendToMac />
+        </div>
+      </footer>
     </>
   );
 }

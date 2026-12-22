@@ -24,10 +24,7 @@ This site is not deployed; only the download page in `download/` is. Checkout is
 
 `release` refuses a DMG with a private address, test switch or home folder in it. The version, size, checksum and
 "not notarized" notes on both sites come from `lib/release.json`, so the notes go once a stapled DMG is released.
-`download/config.ts` holds the phone app link; while it is null, the page says the app is in testing. It also holds the
-maker’s name, contact email and governing law for the public Privacy and Terms pages: don’t deploy while any is still in
-[brackets]. Check the Privacy page again before releasing a Mac version that goes online or saves anything new. The
-storefront’s own `/terms`, `/privacy` and `/refunds` are drafts for Pro and stay local.
+`download/config.ts` holds the phone app link; while it is null, the page says the app is in testing.
 `wrangler rollback --name download` puts the previous page and DMG back.
 
 ## How Pro is decided
