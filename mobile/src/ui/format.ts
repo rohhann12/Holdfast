@@ -27,7 +27,7 @@ export function formatEnd(epochMs: number, now = Date.now()): string {
 
 export function formatAgo(epochMs: number, now: number): string {
   const minutes = Math.floor((now - epochMs) / 60000);
-  if (minutes < 1) return 'less than a minute ago';
+  if (minutes < 1) return 'just now';
   if (minutes < 60) return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
   const hours = Math.floor(minutes / 60);
   if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;

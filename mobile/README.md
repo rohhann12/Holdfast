@@ -34,6 +34,9 @@ Mac decides the limits: 5 minutes at least, 8 hours at most on battery, 24 on ma
 extended. On battery the rope changes color where the Mac's charge should run out (`src/ui/battery.ts`): a warning, never a
 limit, and never a time the Mac did not estimate. While the app is open it reads the Mac's status every 10 seconds, so a cut or a change there shows up by itself.
 
+An answer older than 25 seconds fades the countdown and says so. When the Mac is offline or two reads fail, the session
+screen gives way to "Your Mac stopped answering", with the time the session was due to end and when the Mac was last seen.
+
 ## Limits
 
 - No remote wake. An asleep or offline Mac is reported as such.

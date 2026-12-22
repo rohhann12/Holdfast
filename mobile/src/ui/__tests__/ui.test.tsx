@@ -511,7 +511,7 @@ describe('a Mac that goes quiet during a session', () => {
 });
 
 test('times since are counted in the largest sensible unit', () => {
-  expect(formatAgo(0, 59000)).toBe('less than a minute ago');
+  expect(formatAgo(0, 59000)).toBe('just now');
   expect(formatAgo(0, 61000)).toBe('1 minute ago');
   expect(formatAgo(0, 7200000)).toBe('2 hours ago');
   expect(formatAgo(0, 86400000 * 3)).toBe('3 days ago');
