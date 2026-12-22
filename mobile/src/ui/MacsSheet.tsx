@@ -21,6 +21,7 @@ export type SheetPage = 'macs' | 'pair';
 const DEMO_STATES: { label: string; value: DemoTestState }[] = [
   { label: 'Working', value: undefined },
   { label: 'Mac offline', value: 'offline' },
+  { label: 'Mac stops answering during a session', value: 'stops' },
   { label: 'Remote control locked', value: 'remote_locked' },
   { label: 'Phone removed', value: 'revoked' },
 ];

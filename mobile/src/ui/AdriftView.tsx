@@ -1,14 +1,31 @@
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { Controller } from '../core';
+import type { Controller, LostSession, RelayErrorKind } from '../core';
 import { Button } from './components';
-import { formatLastSeen } from './format';
+import { formatAgo, formatClock, formatLastSeen } from './format';
 import { PartedRope } from './Rope';
 import { DISPLAY, type Theme } from './theme';
 
 type Message = { title: string; detail: string };
 
-function explain({ error }: Controller): Message {
+/** A session was running when the answers stopped, so the Mac is not known to be awake any more. */
+function explainLost(lost: LostSession, kind?: RelayErrorKind): Message {
+  const due = `It was due to stay awake until ${formatClock(lost.endsAt)}`;
+  if (kind === 'network' || kind === 'timeout') {
+    return {
+      title: 'Can’t reach your Mac',
+      detail: `${due}, but nothing confirms that now. Check this phone’s connection first.`,
+    };
+  }
+  return {
+    title: 'Your Mac stopped answering',
+    detail: `${due}, but it may be asleep now. This phone can’t wake it. Open it, then check again.`,
+  };
+}
+
+function explain({ error, lost }: Controller): Message {
+  if (lost) return explainLost(lost, error?.kind);
   switch (error?.kind) {
     case 'mac_offline':
       return {
@@ -43,7 +60,13 @@ type Props = {
 };
 
 export function AdriftView({ controller, width, theme, onPairAgain, onForget }: Props) {
-  const { error, busy } = controller;
+  const { error, busy, lost } = controller;
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 10000);
+    return () => clearInterval(timer);
+  }, []);
 
   if (!error) {
     return (
@@ -55,6 +78,7 @@ export function AdriftView({ controller, width, theme, onPairAgain, onForget }: 
   }
 
   const { title, detail } = explain(controller);
+  const lastSeen = Math.max((error.lastSeen ?? 0) * 1000, lost?.answeredAt ?? 0);
   const removed = error.kind === 'unknown_device';
 
   return (
@@ -69,9 +93,9 @@ export function AdriftView({ controller, width, theme, onPairAgain, onForget }: 
         <Text accessibilityRole="alert" style={[styles.detail, { color: theme.muted }]}>
           {detail}
         </Text>
-        {!!error.lastSeen && (
-          <Text style={[styles.detail, { color: theme.muted }]}>
-            {formatLastSeen(error.lastSeen * 1000)}
+        {lastSeen > 0 && (
+          <Text style={[styles.detail, styles.lastSeen, { color: theme.text }]}>
+            {formatLastSeen(lastSeen, now)}, {formatAgo(lastSeen, Math.max(now, lastSeen))}
           </Text>
         )}
       </View>
@@ -103,5 +127,6 @@ const styles = StyleSheet.create({
   message: { paddingHorizontal: 24, gap: 12, paddingBottom: 32 },
   title: { fontFamily: DISPLAY, fontSize: 54, lineHeight: 54 },
   detail: { fontSize: 18, lineHeight: 26 },
+  lastSeen: { fontWeight: '700' },
   actions: { paddingHorizontal: 24, gap: 10, paddingBottom: 12 },
 });

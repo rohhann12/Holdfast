@@ -291,3 +291,50 @@ it('believes a definite answer to a poll at once', async () => {
   await act(async () => result.current.poll());
   expect(result.current).toMatchObject({ status: null, error: { kind: 'mac_offline' } });
 });
+
+it('calls a session stale once answers stop, and healthy again when one comes', async () => {
+  const long = { ...held, remainingSeconds: 3600 };
+  const client = fake({ status: jest.fn(async () => long) });
+  const { result } = await mount(client);
+  await advance(25000);
+  expect(result.current.stale).toBe(false);
+  await advance(1000);
+  expect(result.current).toMatchObject({ stale: true, status: long });
+  await act(async () => result.current.poll());
+  expect(result.current.stale).toBe(false);
+});
+
+it('never calls an idle Mac stale', async () => {
+  const { result } = await mount(fake());
+  await advance(120000);
+  expect(result.current.stale).toBe(false);
+});
+
+it.each(['mac_offline', 'mac_timeout', 'network'] as const)(
+  'remembers the session a Mac had when it went quiet with %s, until it answers',
+  async (kind) => {
+    const client = fake({ status: jest.fn(async () => held) });
+    const { result } = await mount(client);
+    const lost = { endsAt: result.current.holdEndsAt, answeredAt: result.current.checkedAt };
+    client.status.mockRejectedValue(new RelayError(kind, 'x'));
+    await act(async () => result.current.refresh());
+    expect(result.current).toMatchObject({ status: null, holdSecondsLeft: 0, lost });
+    await act(async () => result.current.refresh());
+    expect(result.current.lost).toEqual(lost);
+    client.status.mockResolvedValue(idle);
+    await act(async () => result.current.refresh());
+    expect(result.current).toMatchObject({ status: idle, lost: null });
+  },
+);
+
+it('has no lost session without one running, or after a definite refusal', async () => {
+  const client = fake();
+  const { result } = await mount(client);
+  client.status.mockRejectedValueOnce(new RelayError('mac_offline', 'x'));
+  await act(async () => result.current.refresh());
+  expect(result.current.lost).toBeNull();
+  await act(async () => result.current.hold(5, false));
+  client.status.mockRejectedValueOnce(new RelayError('unknown_device', 'x'));
+  await act(async () => result.current.refresh());
+  expect(result.current).toMatchObject({ lost: null, error: { kind: 'unknown_device' } });
+});

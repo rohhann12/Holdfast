@@ -102,6 +102,13 @@ export type Connection =
 
 export type ActionName = 'refresh' | 'hold' | 'extend' | 'setEnd' | 'release';
 
+export type LostSession = {
+  /** Local epoch ms when it was due to end. */
+  endsAt: number;
+  /** Local epoch ms of the Mac's last answer. */
+  answeredAt: number;
+};
+
 export type ControllerState = {
   /** Null until the first answer, and after a failed request. Never guessed. */
   status: MacStatus | null;
@@ -111,6 +118,10 @@ export type ControllerState = {
   holdSecondsLeft: number;
   /** Local epoch ms when the hold ends; null when not held. */
   holdEndsAt: number | null;
+  /** A session is showing, but the Mac has not confirmed it lately. */
+  stale: boolean;
+  /** The session that was running when the Mac stopped answering. */
+  lost: LostSession | null;
   /** The Mac allowed less time than the last action asked for. */
   limited: boolean;
   busy: ActionName | null;

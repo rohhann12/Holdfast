@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
 
 import { type Controller, type MacStatus, RelayError } from '../../core/types';
-import { formatClock, formatLastSeen, spokenDuration } from '../format';
+import { formatAgo, formatClock, formatLastSeen, spokenDuration } from '../format';
 import { curve, fractionOf, LONG_STOPS, nearestStop, STOPS, strands } from '../geometry';
 import { HomeScreen } from '../HomeScreen';
 import { PairingFlow } from '../PairingFlow';
@@ -26,6 +26,8 @@ function controller(overrides: Partial<Controller> = {}): Controller {
     checkedAt: null,
     holdSecondsLeft: 0,
     holdEndsAt: null,
+    stale: false,
+    lost: null,
     limited: false,
     busy: null,
     error: null,
@@ -471,4 +473,46 @@ test('a Mac with no estimate yet shows its charge and no time', async () => {
   await render(home(controller({ status, checkedAt: Date.now() })));
   expect(screen.getByText('Battery at 16%, no estimate yet.')).toBeTruthy();
   expect(screen.queryByText(/about \d/)).toBeNull();
+});
+
+describe('a Mac that goes quiet during a session', () => {
+  const noon = new Date(2026, 11, 22, 12).getTime();
+  const lost = { endsAt: noon + 3600000, answeredAt: noon };
+
+  test('is reported with when it was last seen, and no countdown', async () => {
+    jest.spyOn(Date, 'now').mockReturnValue(noon + 6 * 60000);
+    await render(home(controller({ error: new RelayError('mac_offline', 'x', { lastSeen: noon / 1000 + 20 }), lost })));
+    expect(screen.getByText('Your Mac stopped answering')).toBeTruthy();
+    expect(screen.getByText(new RegExp(`due to stay awake until ${formatClock(lost.endsAt)}`))).toBeTruthy();
+    expect(screen.getByText(/^Last seen at .*, 5 minutes ago$/)).toBeTruthy();
+    expect(screen.queryByRole('timer')).toBeNull();
+    expect(screen.queryByText('End session')).toBeNull();
+    jest.restoreAllMocks();
+  });
+
+  test('blames the connection when this phone may be the one offline', async () => {
+    await render(home(controller({ error: new RelayError('network', 'x'), lost })));
+    expect(screen.getByText('Can’t reach your Mac')).toBeTruthy();
+    expect(screen.queryByText('Your Mac stopped answering')).toBeNull();
+  });
+
+  test('stops looking healthy before it is given up on', async () => {
+    const state = controller({
+      status: { held: true, remainingSeconds: 3600, keepDisplayOn: false, available: true },
+      holdSecondsLeft: 3570, holdEndsAt: lost.endsAt, checkedAt: noon, stale: true,
+    });
+    await render(home(state));
+    expect(screen.getByText('No answer from your Mac')).toBeTruthy();
+    expect(screen.getByText('Not answering')).toBeTruthy();
+    expect(screen.getByText(/^Last answer at .* isn’t confirmed\.$/)).toBeTruthy();
+    expect(screen.queryByText(/^Awake until/)).toBeNull();
+    expect(screen.getByLabelText('59 minutes left, not confirmed')).toBeTruthy();
+  });
+});
+
+test('times since are counted in the largest sensible unit', () => {
+  expect(formatAgo(0, 59000)).toBe('less than a minute ago');
+  expect(formatAgo(0, 61000)).toBe('1 minute ago');
+  expect(formatAgo(0, 7200000)).toBe('2 hours ago');
+  expect(formatAgo(0, 86400000 * 3)).toBe('3 days ago');
 });

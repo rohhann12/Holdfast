@@ -12,6 +12,8 @@ type Props = {
   width: number;
   color: string;
   label: string;
+  /** The time is a guess: nothing has confirmed it lately. */
+  faded?: boolean;
   /** Keep the size this time would have, so nothing below moves while `seconds` is being chosen. */
   sizedFor?: number;
 };
@@ -21,7 +23,7 @@ const sizeOf = (text: string, width: number) =>
   Math.min(MAX_SIZE, width / [...text].reduce((sum, glyph) => sum + (isColon(glyph) ? COLON : DIGIT), 0));
 
 /** Fixed-width cells keep the figures still while they count. */
-export function Timer({ seconds, width, color, label, sizedFor = seconds }: Props) {
+export function Timer({ seconds, width, color, label, faded, sizedFor = seconds }: Props) {
   const text = formatCountdown(seconds);
   const glyphs = [...text];
   const frame = sizeOf(formatCountdown(sizedFor), width);
@@ -31,7 +33,7 @@ export function Timer({ seconds, width, color, label, sizedFor = seconds }: Prop
       accessible
       accessibilityRole="timer"
       accessibilityLabel={`${spokenDuration(seconds)} ${label}`}
-      style={[styles.row, { height: frame * 0.86 }]}
+      style={[styles.row, { height: frame * 0.86, opacity: faded ? 0.3 : 1 }]}
     >
       {glyphs.map((glyph, i) => (
         <Text

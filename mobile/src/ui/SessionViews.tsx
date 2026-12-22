@@ -4,7 +4,7 @@ import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
 import { BATTERY_MAX_SECONDS, type Controller, MIN_SECONDS } from '../core';
 import { batteryNote, batteryOf, runsOutBefore, runsOutNote } from './battery';
 import { Button } from './components';
-import { formatEnd, spokenDuration } from './format';
+import { formatClock, formatEnd, spokenDuration } from './format';
 import { DurationPicker, RemainingLine } from './SessionLines';
 import { DISPLAY, type Theme } from './theme';
 import { REMOVE_MINUTES, TimeControls } from './TimeControls';
@@ -115,7 +115,7 @@ function draftNote(draft: EndDraft, secondsLeft: number, maxSeconds: number, war
 }
 
 export function HeldView({ controller, width, theme }: Props) {
-  const { busy, status, checkedAt, holdEndsAt, holdSecondsLeft } = controller;
+  const { busy, status, checkedAt, holdEndsAt, holdSecondsLeft, stale } = controller;
   const maxSeconds = status?.maxSeconds;
   const drag = useEndDrag(controller, width);
   const { draft, enabled } = drag;
@@ -139,6 +139,7 @@ export function HeldView({ controller, width, theme }: Props) {
 
   let heading = 'Time’s up';
   if (draft?.changes) heading = `New end: ${formatEnd(endsAt)}`;
+  else if (stale) heading = 'No answer from your Mac';
   else if (holdSecondsLeft) heading = `Awake until ${formatEnd(endsAt)}`;
 
   const canAdd = holdSecondsLeft <= (maxSeconds ?? BATTERY_MAX_SECONDS) - 60;
@@ -149,8 +150,10 @@ export function HeldView({ controller, width, theme }: Props) {
     note = canAdd ? (batteryNote(battery) ?? 'Pull the rope to change when it ends.') : longest(maxSeconds!);
   }
   if (draft) note = draftNote(draft, holdSecondsLeft, maxSeconds ?? 0, warning);
-  else if (notice || warning) note = [notice, warning].filter(Boolean).join(' ');
-  const strong = !!(draft || notice || warning);
+  else if (stale) {
+    note = `Last answer at ${formatClock(checkedAt!)}. It was due to stay awake until ${formatEnd(endsAt)}, but that isn’t confirmed.`;
+  } else if (notice || warning) note = [notice, warning].filter(Boolean).join(' ');
+  const strong = !!(draft || stale || notice || warning);
 
   return (
     <View style={styles.fill}>
@@ -170,7 +173,8 @@ export function HeldView({ controller, width, theme }: Props) {
             sizedFor={holdSecondsLeft}
             width={width - GUTTER * 2}
             color={theme.timer}
-            label={draft?.changes ? 'chosen' : 'left'}
+            label={draft?.changes ? 'chosen' : stale ? 'left, not confirmed' : 'left'}
+            faded={stale && !draft}
           />
         </View>
         <View style={styles.line}>
