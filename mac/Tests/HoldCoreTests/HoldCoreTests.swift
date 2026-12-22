@@ -4,13 +4,29 @@ import XCTest
 final class Fake: PowerBackend {
   var acquired = 0, released = 0
   var seconds = 0
+  var display = false
   var refuse = false
   func acquire(seconds: Int, keepDisplayOn: Bool) throws {
     if refuse { throw HoldError.assertionFailed(1) }
     acquired += 1
     self.seconds = seconds
+    display = keepDisplayOn
   }
   func release() { released += 1 }
+}
+
+final class FakeLid: LidSwitch {
+  var accepted = false
+  var accepts = true
+  var kept: [Int] = [], allowed = 0
+  func keep(seconds: Int) {
+    kept.append(seconds)
+    accepted = accepts
+  }
+  func allow() {
+    allowed += 1
+    accepted = false
+  }
 }
 
 final class HoldCoreTests: XCTestCase {
@@ -254,6 +270,144 @@ final class HoldCoreTests: XCTestCase {
     XCTAssertTrue(unknown.contains("\"batteryPercent\":16") && !unknown.contains("batterySeconds"))
     charge = Charge(percent: 16, secondsLeft: 1800)
     XCTAssertTrue(text(api.handle(signed(key, "GET", "/v1/status"))).contains("\"batterySeconds\":"))
+  }
+
+  func lid(_ control: FakeLid, _ state: @escaping () -> LidConditions, wanted: Bool = true, warned: Bool = true) -> LidProtection {
+    LidProtection(control: control, wanted: wanted, warned: warned, conditions: state, now: { [unowned self] in clock })
+  }
+
+  func testLidNeedsTheWarningFirst() {
+    let control = FakeLid(), state = LidConditions(closed: false, onAC: true, percent: 80, hot: false)
+    let lid = lid(control, { state }, warned: false)
+    lid.set(true)
+    lid.update(held: true, remainingSeconds: 60)
+    XCTAssertEqual(lid.report?.mode, .setup)
+    XCTAssertTrue(control.kept.isEmpty)
+    lid.acceptWarning()
+    lid.update(held: true, remainingSeconds: 60)
+    XCTAssertEqual(lid.report?.mode, .active)
+    XCTAssertEqual(control.kept, [60])
+  }
+
+  func testLidProtectionEndsWithTheSession() {
+    let control = FakeLid(), state = LidConditions(closed: true, onAC: false, percent: 80, hot: false)
+    let lid = lid(control, { state })
+    lid.update(held: false, remainingSeconds: 0)
+    XCTAssertEqual(lid.report?.mode, .ready)
+    XCTAssertEqual(control.allowed, 0)
+    lid.update(held: true, remainingSeconds: 2)
+    XCTAssertTrue(lid.active)
+    lid.update(held: false, remainingSeconds: 0)
+    XCTAssertFalse(lid.active)
+    XCTAssertEqual(control.allowed, 1)
+    XCTAssertEqual(lid.report, LidReport(closed: true, mode: .ready, stop: nil))
+  }
+
+  func testLowBatteryAndHeatEndLidProtectionAndSayWhy() {
+    var state = LidConditions(closed: true, onAC: false, percent: 11, hot: false)
+    let control = FakeLid(), lid = lid(control, { state })
+    lid.update(held: true, remainingSeconds: 600)
+    XCTAssertTrue(lid.active)
+    state.percent = 10
+    lid.update(held: true, remainingSeconds: 599)
+    XCTAssertEqual(lid.report, LidReport(closed: true, mode: .stopped, stop: .battery))
+    XCTAssertEqual(control.allowed, 1)
+    state.onAC = true
+    lid.update(held: true, remainingSeconds: 598)
+    XCTAssertFalse(lid.active, "a stop is not undone behind the person's back")
+    lid.update(held: false, remainingSeconds: 0)
+    XCTAssertEqual(lid.report?.stop, .battery, "the reason is still there after the session")
+    lid.update(held: true, remainingSeconds: 600)
+    XCTAssertTrue(lid.active, "a new session starts clean")
+    state.hot = true
+    lid.update(held: true, remainingSeconds: 599)
+    XCTAssertEqual(lid.report?.stop, .heat)
+    XCTAssertEqual(control.allowed, 2)
+  }
+
+  func testLidIsNeverCalledActiveWithoutMacOSAcceptingIt() {
+    let control = FakeLid(), state = LidConditions(closed: false, onAC: true, percent: nil, hot: false)
+    let lid = lid(control, { state })
+    control.accepts = false
+    lid.update(held: true, remainingSeconds: 600)
+    XCTAssertEqual(lid.report?.mode, .starting)
+    for _ in 0..<11 {
+      clock += 1
+      lid.update(held: true, remainingSeconds: 589)
+    }
+    XCTAssertEqual(lid.report, LidReport(closed: false, mode: .stopped, stop: .refused))
+    control.accepts = true
+    lid.set(true)
+    lid.update(held: true, remainingSeconds: 588)
+    XCTAssertTrue(lid.active)
+    control.accepted = false
+    XCTAssertEqual(lid.report?.mode, .starting)
+  }
+
+  func testLidProtectionComesBackAfterAnOrdinarySleep() {
+    let control = FakeLid(), state = LidConditions(closed: false, onAC: true, percent: 80, hot: false)
+    let lid = lid(control, { state })
+    lid.update(held: true, remainingSeconds: 7200)
+    clock += 3600
+    control.accepted = false
+    control.accepts = false
+    lid.update(held: true, remainingSeconds: 3600)
+    XCTAssertEqual(lid.report?.mode, .starting)
+    control.accepts = true
+    clock += 1
+    lid.update(held: true, remainingSeconds: 3599)
+    XCTAssertTrue(lid.active)
+  }
+
+  func testSleepingWithTheLidClosedIsReported() {
+    var state = LidConditions(closed: false, onAC: true, percent: 80, hot: false)
+    let control = FakeLid(), lid = lid(control, { state })
+    lid.update(held: true, remainingSeconds: 600)
+    lid.willSleep()
+    XCTAssertTrue(lid.active, "choosing Sleep with the lid open is not a failure")
+    state.closed = true
+    lid.willSleep()
+    XCTAssertEqual(lid.report?.stop, .slept)
+  }
+
+  func testAMacWithoutALidHasNoLidReport() {
+    let control = FakeLid(), state = LidConditions(closed: nil, onAC: true, percent: nil, hot: false)
+    let lid = lid(control, { state })
+    lid.update(held: true, remainingSeconds: 600)
+    XCTAssertNil(lid.report)
+    XCTAssertTrue(control.kept.isEmpty)
+  }
+
+  func testAClosedLidPausesOnlyTheScreen() throws {
+    try manager.hold(minutes: 60, keepDisplayOn: true)
+    XCTAssertTrue(backend.display)
+    clock += 60
+    manager.setScreenClosed(true)
+    XCTAssertFalse(backend.display)
+    XCTAssertEqual(backend.seconds, 3540)
+    XCTAssertTrue(manager.status().keepDisplayOn)
+    try manager.extend(minutes: 15)
+    XCTAssertFalse(backend.display)
+    manager.setScreenClosed(false)
+    XCTAssertTrue(backend.display)
+  }
+
+  func testPhoneSeesAndSetsTheLid() {
+    let key = paired()
+    XCTAssertFalse(text(api.handle(signed(key, "GET", "/v1/status"))).contains("lid"))
+    XCTAssertTrue(text(api.handle(signed(key, "POST", "/v1/lid", #"{"on":true}"#))).contains("no_lid"))
+    var report = LidReport(closed: false, mode: .setup, stop: nil), set: [Bool] = []
+    api.lid = { report }
+    api.setLid = { set.append($0) }
+    let refused = api.handle(signed(key, "POST", "/v1/lid", #"{"on":true}"#))
+    XCTAssertEqual(refused.status, 409)
+    XCTAssertTrue(text(refused).contains("lid_setup_needed"))
+    XCTAssertEqual(set, [])
+    report = LidReport(closed: true, mode: .stopped, stop: .heat)
+    let reply = text(api.handle(signed(key, "POST", "/v1/lid", #"{"on":true}"#)))
+    XCTAssertEqual(set, [true])
+    for part in [#""lidClosed":true"#, #""lidMode":"stopped""#, #""lidStop":"heat""#] { XCTAssertTrue(reply.contains(part), part) }
+    XCTAssertEqual(api.handle(signed(key, "POST", "/v1/lid", "{}")).status, 400)
   }
 
   func testContractVectors() {

@@ -12,6 +12,8 @@ struct Phone: Identifiable, Equatable {
 final class Model: ObservableObject {
   let manager = HoldManager(backend: AssertionBackend(), onAC: Mac.onAC, charge: Mac.charge)
   private let api: PhoneAPI
+  private var lid: LidProtection!
+  private var lidWasClosed = false
   private let availability = AssertionBackend(label: "Holdfast is available to your phone")
   private var client: RelayClient?
   private var timer: Timer?
@@ -23,6 +25,7 @@ final class Model: ObservableObject {
   @Published var status: HoldStatus
   /// Connected phones first, newest pairing on top so polling never reorders them, then the most recently seen.
   @Published var phones: [Phone] = []
+  @Published var lidReport: LidReport?
   @Published var pairing: PairingWindow?
   @Published var qr: NSImage?
   @Published var phoneControl = Settings.phoneControl
@@ -52,6 +55,13 @@ final class Model: ObservableObject {
                    available: { Settings.phoneControl && Settings.stayAvailable },
                    unlocked: { gate() })
     status = manager.status()
+    LidGuard.restoreAfterCrash()
+    lid = LidProtection(control: GuardedLid(), wanted: Settings.keepGoingClosed, warned: Settings.lidWarned, conditions: { [manager] in
+      let status = manager.status()
+      return Mac.lidConditions(onAC: status.onAC, percent: status.batteryPercent)
+    })
+    api.lid = { [weak self] in self?.lid.report }
+    api.setLid = { [weak self] in self?.setLid($0) }
     api.onChange = { [weak self] in self?.refresh() }
     gate = { [weak self] in self?.isUnlocked ?? false }
     makeAccount()
@@ -62,6 +72,15 @@ final class Model: ObservableObject {
     let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in self?.tick() }
     RunLoop.main.add(timer, forMode: .common)
     self.timer = timer
+    let workspace = NSWorkspace.shared.notificationCenter
+    workspace.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.lid.willSleep()
+      self?.client?.pauseForSleep()
+    }
+    workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+      self?.client?.resume()
+      self?.refresh()
+    }
     refresh()
   }
 
@@ -76,6 +95,7 @@ final class Model: ObservableObject {
 
   private func refresh() {
     status = manager.status()
+    updateLid()
     let now = Date(), store = api.store, reachable = connected && unlocked && phoneControl
     let all = store.devices.reversed().map { Phone(device: $0, presence: .of(lastSeen: store.lastSeen($0.id), reachable: reachable, now: now)) }
     let quiet = all.filter { $0.presence != .connected }
@@ -87,6 +107,34 @@ final class Model: ObservableObject {
     }
     pairing = api.window
   }
+
+  private func updateLid() {
+    lid.update(held: status.held, remainingSeconds: status.remainingSeconds)
+    let report = lid.report, closed = report?.closed == true && lid.active
+    if closed != lidWasClosed {
+      lidWasClosed = closed
+      manager.setScreenClosed(closed)
+      if closed { Mac.darkenBuiltInScreen() }
+    }
+    if lidReport != report { lidReport = report }
+  }
+
+  func setLid(_ on: Bool) {
+    lid.set(on)
+    Settings.keepGoingClosed = lid.wanted
+    refresh()
+  }
+
+  /// After the warning about heat has been read.
+  func acceptLidWarning() {
+    lid.acceptWarning()
+    Settings.lidWarned = true
+    Settings.keepGoingClosed = true
+    refresh()
+  }
+
+  /// The app is quitting. The guard would notice by itself, this is only sooner.
+  func quitting() { lid.set(false) }
 
   private func makeQR(_ window: PairingWindow) -> NSImage? {
     guard let id = try? Settings.macId(), let url = RelayFrame.relayURL(relay) else { return nil }

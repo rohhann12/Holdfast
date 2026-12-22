@@ -165,7 +165,7 @@ test("pair, hold and extend are locked until the Mac is entitled; status, releas
   const mac = newMac();
   const ws = await connect(mac, ok);
   const post = async (path) => (await fetch(url(mac, path), { method: "POST", body: "{}" })).status;
-  for (const path of ["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end"]) assert.equal(await post(path), 403);
+  for (const path of ["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end", "/v1/lid"]) assert.equal(await post(path), 403);
   assert.equal(ws.received.length, 0);
   assert.equal((await fetch(url(mac, "/v1/status"))).status, 200);
   for (const path of ["/v1/release", "/v1/unpair"]) assert.equal(await post(path), 200);
@@ -173,7 +173,7 @@ test("pair, hold and extend are locked until the Mac is entitled; status, releas
   assert.equal((await unlock(mac, true, hex(32))).status, 401);
   assert.equal(await post("/v1/pair"), 403);
   assert.equal((await unlock(mac)).status, 200);
-  for (const path of ["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end"]) assert.equal(await post(path), 200);
+  for (const path of ["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end", "/v1/lid"]) assert.equal(await post(path), 200);
   assert.equal((await unlock(mac, false)).status, 200);
   assert.equal(await post("/v1/hold"), 403);
   ws.close();

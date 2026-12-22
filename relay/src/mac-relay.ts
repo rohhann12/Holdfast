@@ -8,7 +8,7 @@ type Pending = { socketId: string; settle: (response: Response) => void };
 const MAX_PENDING = 8;
 const MAX_REPLY = 16384;
 const HEADER_PREFIX = "x-holdfast-";
-const NEEDS_ENTITLEMENT = new Set(["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end"]);
+const NEEDS_ENTITLEMENT = new Set(["/v1/pair", "/v1/hold", "/v1/extend", "/v1/set-end", "/v1/lid"]);
 
 export class MacRelay extends DurableObject<Env> {
   private pending = new Map<string, Pending>();

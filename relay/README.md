@@ -35,13 +35,13 @@ header otherwise opens to the whole network. The address changes if Wi-Fi change
 
 ## Phone
 
-`GET|POST /v1/mac/<macId>/v1/{status,pair,hold,extend,set-end,release,unpair}`, signing only the inner path.
+`GET|POST /v1/mac/<macId>/v1/{status,pair,hold,extend,set-end,lid,release,unpair}`, signing only the inner path.
 
 Unsigned relay errors:
 
 | Status | `error` | Meaning |
 |---|---|---|
-| 403 | `remote_locked` | `pair`, `hold`, `extend`, `set-end` on a Mac without entitlement |
+| 403 | `remote_locked` | `pair`, `hold`, `extend`, `set-end`, `lid` on a Mac without entitlement |
 | 503 | `mac_offline` (+`lastSeen`) | Not delivered to the Mac |
 | 504 | `mac_timeout` | Delivered, outcome unknown; re-read status |
 | 429 | `rate_limited` (+`Retry-After`) | 120/min per Mac, 600/min per IP, 8 in flight |
@@ -49,7 +49,7 @@ Unsigned relay errors:
 
 ## Entitlement (`ENTITLEMENT_MODE`)
 
-`pair`, `hold`, `extend` and `set-end` are gated. Durations and AC power are enforced by the Mac only. `status`, `release` and `unpair` are not. No real payments exist.
+`pair`, `hold`, `extend`, `set-end` and `lid` are gated. Durations and AC power are enforced by the Mac only. `status`, `release` and `unpair` are not. No real payments exist.
 
 | Mode | Who decides |
 |---|---|

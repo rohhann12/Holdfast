@@ -3,7 +3,7 @@
 Tags: **[doc]** = source fetched; **[local]** = read-only check on this Mac; **[unverified]** = no fetched primary source, or not tested. No sleep or wake behaviour was tested.
 
 ## Bottom line
-- Holdfast can stop **idle** sleep. It cannot stop lid-close or explicit sleep.
+- Holdfast can stop **idle** sleep, and lid-close sleep through an undocumented kernel call (see "Lid closed" in the README). It cannot stop explicit sleep.
 - Do not promise remote wake. It depends on settings, hardware, network and power state, and is untested here.
 - No Amphetamine integration.
 
@@ -15,7 +15,7 @@ MacBookPro18,1 (M1 Pro), macOS 27.2.1, on battery at check time. `pmset -g`: `wo
 - Forced sleep (lid, Apple menu, thermal, low battery) cannot be prevented, only delayed via power notifications. [doc, archived] <https://developer.apple.com/library/archive/qa/qa1340/_index.html>
 - `caffeinate -s` is valid only on AC. [local: `man caffeinate`]
 - Lid closed with external display and power (closed-display mode) is an exception we did not confirm with an Apple page. [unverified]
-- UI copy: "Keeps your Mac from idle sleeping. Closing the lid or choosing Sleep still sleeps it."
+- UI copy while closed-lid mode is not active: "Closing the lid, choosing Sleep or a low battery still puts it to sleep."
 
 ## Wake from sleep
 - "Wake for network access" wakes the Mac when another computer uses its shared resources, and at intervals to re-advertise them. On laptops: System Settings > Battery > Options. The page says an Apple wireless device supporting 802.11n is required (Bonjour sleep proxy). [doc] <https://support.apple.com/guide/mac-help/share-your-mac-resources-when-its-in-sleep-mh27905/mac>

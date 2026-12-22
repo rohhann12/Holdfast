@@ -39,6 +39,20 @@ final class RelayClient {
     session.invalidateAndCancel()
   }
 
+  /// Says goodbye before the Mac sleeps, so the relay does not wait for a silent one. Comes back as soon as it runs again.
+  func pauseForSleep() {
+    guard !stopped, let task else { return }
+    self.task = nil
+    online = false
+    task.cancel(with: .goingAway, reason: nil)
+    onState("Asleep", false)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.resume() }
+  }
+
+  func resume() {
+    if task == nil { connect() }
+  }
+
   private func connect() {
     guard !stopped else { return }
     var request = URLRequest(url: url)

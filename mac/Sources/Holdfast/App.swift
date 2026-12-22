@@ -56,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     return false
   }
 
+  func applicationWillTerminate(_ notification: Notification) { model?.quitting() }
+
   func popoverDidClose(_ notification: Notification) {
     closed = Date()
     model.showingSettings = false
