@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AccessibilityInfo, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, Alert, Platform, StyleSheet, Text, View } from 'react-native';
 
 import { BATTERY_MAX_SECONDS, type Controller, MIN_SECONDS } from '../core';
 import { batteryNote, batteryOf, runsOutBefore, runsOutNote } from './battery';
 import { Button } from './components';
 import { formatClock, formatEnd, spokenDuration } from './format';
-import { lidIsOn, lidNote, lidWarning, LID_SWITCH } from './lid';
+import { lidIsOn, lidLine, lidWarning, LID_SWITCH, sleepNote } from './lid';
 import { DurationPicker, RemainingLine } from './SessionLines';
 import { DISPLAY, type Theme } from './theme';
 import { REMOVE_MINUTES, TimeControls } from './TimeControls';
@@ -26,6 +26,16 @@ function ActionError({ controller, theme }: Omit<Props, 'width'>) {
   );
 }
 
+/** With the lid closed, losing the session or closed-lid mode puts the Mac to sleep at once. */
+function confirmSleep(closed: boolean | undefined, title: string, label: string, act: () => void) {
+  // Alerts do not exist in the web preview, which only has the demo.
+  if (!closed || Platform.OS === 'web') return act();
+  Alert.alert(title, 'The lid is closed, so your Mac will go to sleep. This phone can’t wake it.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: label, style: 'destructive', onPress: act },
+  ]);
+}
+
 function LidSwitch({ controller, theme }: Omit<Props, 'width'>) {
   const lid = controller.status?.lid;
   const warning = lidWarning(lid);
@@ -40,10 +50,14 @@ function LidSwitch({ controller, theme }: Omit<Props, 'width'>) {
         value={lidIsOn(lid)}
         busy={controller.busy === 'setLid'}
         disabled={controller.busy !== null}
-        onChange={(on) => void controller.setLid(on)}
+        onChange={(on) =>
+          confirmSleep(!on && lid.closed, 'Turn this off?', 'Turn off', () => void controller.setLid(on))
+        }
         theme={theme}
       />
-      {warning && <Text style={[styles.note, styles.strong, { color: theme.text }]}>{warning}</Text>}
+      <Text style={[styles.note, lid.mode === 'off' ? { color: theme.muted } : [styles.strong, { color: theme.text }]]}>
+        {lidLine(lid, controller.stale)}
+      </Text>
     </View>
   );
 }
@@ -101,15 +115,16 @@ export function IdleView({ controller, width, theme }: Props) {
           onPress={() => void controller.hold(minutes, keepDisplayOn)}
         />
         <Text style={[styles.note, { color: theme.muted }]}>
-          {status?.available
-            ? lidNote(status.lid)
-            : 'An idle Mac can drop offline. To keep reaching it, turn on “Stay available when idle” in Holdfast on the Mac.'}
+          {status?.available ? '' : IDLE_DROPS}
+          {status?.available || status?.lid?.mode === 'setup' ? sleepNote(status.lid) : ''}
         </Text>
       </View>
     </View>
   );
 }
 
+const IDLE_DROPS =
+  'An idle Mac can drop offline. To keep reaching it, turn on “Stay available when idle” in Holdfast on the Mac. ';
 const PLUG_IN = 'Plug in your Mac for more than 8 hours.';
 const longest = (maxSeconds: number) =>
   isLong(maxSeconds) ? '24 hours is the longest session.' : PLUG_IN;
@@ -181,7 +196,7 @@ export function HeldView({ controller, width, theme }: Props) {
 
   return (
     <View style={styles.fill}>
-      <View style={styles.hero} {...drag.pullSideways}>
+      <View style={[styles.hero, styles.tight]} {...drag.pullSideways}>
         <View style={styles.words}>
           <Text
             accessibilityRole="header"
@@ -243,11 +258,11 @@ export function HeldView({ controller, width, theme }: Props) {
           theme={theme}
           busy={busy === 'release'}
           disabled={waiting}
-          onPress={() => void controller.release()}
+          onPress={() => confirmSleep(status?.lid?.closed, 'End session?', 'End session', () => void controller.release())}
         />
         <Text style={[styles.note, { color: theme.muted }]}>
           {status?.keepDisplayOn ? 'The screen stays on too. ' : ''}
-          {lidNote(status?.lid, stale)}
+          {sleepNote(status?.lid)}
         </Text>
       </View>
     </View>
@@ -257,13 +272,14 @@ export function HeldView({ controller, width, theme }: Props) {
 const styles = StyleSheet.create({
   fill: { flexGrow: 1, justifyContent: 'space-between', gap: 16 },
   hero: { flexGrow: 1, justifyContent: 'center', paddingTop: 16, gap: 36 },
+  tight: { gap: 24 },
   words: { paddingHorizontal: GUTTER, gap: 6 },
   line: { gap: 8 },
   lineNote: { paddingHorizontal: GUTTER, fontSize: 16, lineHeight: 21, minHeight: 42 },
   strong: { fontWeight: '600' },
   heading: { fontFamily: DISPLAY, fontSize: 38, lineHeight: 42 },
   actions: { paddingHorizontal: GUTTER, gap: 14, paddingTop: 12 },
-  time: { marginBottom: 14 },
+  time: { marginBottom: 2 },
   note: { fontSize: 14, lineHeight: 20 },
   error: { fontSize: 16, lineHeight: 22, fontWeight: '600' },
 });
