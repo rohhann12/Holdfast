@@ -1,0 +1,474 @@
+/// <reference types="jest" />
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { ComponentProps } from 'react';
+
+import { type Controller, type MacStatus, RelayError } from '../../core/types';
+import { formatClock, formatLastSeen, spokenDuration } from '../format';
+import { curve, fractionOf, LONG_STOPS, nearestStop, STOPS, strands } from '../geometry';
+import { HomeScreen } from '../HomeScreen';
+import { PairingFlow } from '../PairingFlow';
+import { lineX } from '../Rope';
+import { useTheme } from '../theme';
+
+jest.mock('@expo/vector-icons', () => ({ Ionicons: () => null }));
+jest.mock('../motion', () => ({
+  useSpring: (target: number) => target,
+  useReduceMotion: () => true,
+}));
+jest.mock('expo-camera', () => ({
+  CameraView: () => null,
+  useCameraPermissions: () => [null, jest.fn()],
+}));
+
+function controller(overrides: Partial<Controller> = {}): Controller {
+  return {
+    status: null,
+    checkedAt: null,
+    holdSecondsLeft: 0,
+    holdEndsAt: null,
+    limited: false,
+    busy: null,
+    error: null,
+    refresh: jest.fn(),
+    poll: jest.fn(),
+    hold: jest.fn(),
+    extend: jest.fn(),
+    setEnd: jest.fn(),
+    release: jest.fn(),
+    ...overrides,
+  };
+}
+
+const home = (state: Controller, demo = false) => (
+  <HomeScreen
+    controller={state}
+    name="Test Mac"
+    demo={demo}
+    onOpenMacs={jest.fn()}
+    onPairAgain={jest.fn()}
+    onForget={jest.fn()}
+  />
+);
+
+function Pairing({ available, onPair }: Pick<ComponentProps<typeof PairingFlow>, 'available' | 'onPair'>) {
+  return <PairingFlow available={available} onPair={onPair} width={390} theme={useTheme()} />;
+}
+
+const IDLE = { held: false, remainingSeconds: 0, keepDisplayOn: false, available: true };
+
+test('a running session can be extended and ended', async () => {
+  const state = controller({
+    status: { held: true, remainingSeconds: 3600, keepDisplayOn: false, available: true },
+    holdSecondsLeft: 3599,
+  });
+  await render(home(state));
+  expect(screen.getByLabelText('59 minutes left')).toBeTruthy();
+  await fireEvent.press(screen.getByText('+15m'));
+  expect(state.extend).toHaveBeenCalledWith(15);
+  await fireEvent.press(screen.getByText('End session'));
+  expect(state.release).toHaveBeenCalled();
+});
+
+test('an offline Mac offers a check, never a wake or a session', async () => {
+  const state = controller({ error: new RelayError('mac_offline', 'Offline.') });
+  await render(home(state));
+  expect(screen.getByText('Your Mac is offline or asleep')).toBeTruthy();
+  expect(screen.queryByText(/wake/i)).toBeNull();
+  expect(screen.queryByText('End session')).toBeNull();
+  await fireEvent.press(screen.getByText('Check again'));
+  expect(state.refresh).toHaveBeenCalled();
+});
+
+test('a removed phone is offered re-pair and forget', async () => {
+  await render(home(controller({ error: new RelayError('unknown_device', 'Removed.') })));
+  expect(screen.getByText('Pair again')).toBeTruthy();
+  expect(screen.getByText('Forget this Mac')).toBeTruthy();
+});
+
+test('pairing is refused without secure storage', async () => {
+  await render(<Pairing available={false} onPair={jest.fn()} />);
+  expect(screen.getByText('Pair on your iPhone')).toBeTruthy();
+  expect(screen.queryByText('Scan your Mac’s code')).toBeNull();
+  expect(screen.queryByText('Paste the code text instead')).toBeNull();
+});
+
+test('pasted QR text then a 4-digit code pairs, and waits for Allow', async () => {
+  const onPair = jest.fn((_qr, _code, options) => {
+    options.onApprovalPending();
+    return new Promise<void>(() => {});
+  });
+  await render(<Pairing available onPair={onPair} />);
+  const qr = {
+    holdfast: 2,
+    relay: 'https://relay.example',
+    id: '0123456789abcdef0123456789abcdef',
+    name: 'Test Mac',
+    secret: '00112233445566778899aabbccddeeff',
+  };
+  await fireEvent.press(screen.getByText('Paste the code text instead'));
+  await fireEvent.changeText(screen.getByLabelText('Pasted QR text'), JSON.stringify(qr));
+  await fireEvent.press(screen.getByText('Use pasted text'));
+  await fireEvent.changeText(screen.getByLabelText('Pairing code'), '48a21');
+  expect(onPair).toHaveBeenCalledTimes(1);
+  expect(onPair.mock.calls[0][1]).toBe('4821');
+  expect(screen.getByText('Click Allow on your Mac')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Cancel'));
+  expect(onPair.mock.calls[0][2].signal.aborted).toBe(true);
+});
+
+test('an idle Mac starts a session of the chosen length', async () => {
+  const state = controller({ status: IDLE });
+  await render(home(state));
+  await fireEvent(screen.getByLabelText('Session length'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'increment' },
+  });
+  await fireEvent.press(screen.getByLabelText('Keep awake for 2 hours'));
+  expect(state.hold).toHaveBeenCalledWith(120, false);
+});
+
+test('the screen switch changes what a new session asks for', async () => {
+  const state = controller({ status: IDLE });
+  await render(home(state));
+  const toggle = () => screen.getByRole('switch', { name: 'Keep the screen on too' });
+  expect(toggle()).not.toBeChecked();
+  expect(screen.getByText('Off')).toBeTruthy();
+  await fireEvent.press(screen.getByText('Keep the screen on too'));
+  expect(toggle()).toBeChecked();
+  expect(screen.getByText('On')).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Keep awake for 1 hour'));
+  expect(state.hold).toHaveBeenLastCalledWith(60, true);
+  await fireEvent.press(toggle());
+  expect(toggle()).not.toBeChecked();
+  await fireEvent.press(screen.getByLabelText('Keep awake for 1 hour'));
+  expect(state.hold).toHaveBeenLastCalledWith(60, false);
+});
+
+test('a session that runs out asks the Mac instead of assuming', async () => {
+  const state = controller({ status: { ...IDLE, held: true, remainingSeconds: 1 }, holdSecondsLeft: 0 });
+  await render(home(state));
+  expect(state.refresh).toHaveBeenCalledTimes(1);
+});
+
+test('an action that failed is shown next to the current status', async () => {
+  const error = new RelayError('not_held', 'There is no session to extend.');
+  await render(home(controller({ status: IDLE, error })));
+  expect(screen.getByText('There is no session to extend.')).toBeTruthy();
+});
+
+test('the demo is labelled, and a real Mac is not', async () => {
+  await render(home(controller({ status: IDLE }), true));
+  expect(screen.getByText(/Nothing is sent to a Mac/)).toBeTruthy();
+  await screen.rerender(home(controller({ status: IDLE })));
+  expect(screen.queryByText(/Nothing is sent to a Mac/)).toBeNull();
+});
+
+test('a locked Mac says where to unlock it and sells nothing', async () => {
+  await render(home(controller({ error: new RelayError('remote_locked', 'Locked.') })));
+  expect(screen.getByText('Remote control is locked on your Mac')).toBeTruthy();
+  expect(screen.queryByText(/buy|upgrade|price|subscribe/i)).toBeNull();
+});
+
+test('stops are evenly spaced and time between them is interpolated', () => {
+  expect(fractionOf(0)).toBe(0);
+  expect(fractionOf(480)).toBe(1);
+  expect(fractionOf(600)).toBe(1);
+  expect(fractionOf(90)).toBeCloseTo(3.5 / 6);
+  for (const stop of STOPS) expect(nearestStop(fractionOf(stop))).toBe(stop);
+  expect(nearestStop(-1)).toBe(15);
+  expect(nearestStop(2)).toBe(480);
+});
+
+test('rope strands follow the whole curve', () => {
+  const marks = strands(curve(0, 100, () => 10), 10, 10).match(/M/g);
+  expect(marks).toHaveLength(10);
+});
+
+test('durations and last-seen times read naturally', () => {
+  expect(spokenDuration(5400)).toBe('1 hour 30 minutes');
+  expect(spokenDuration(30)).toBe('less than a minute');
+  const noon = new Date(2026, 11, 22, 12).getTime();
+  expect(formatLastSeen(noon, noon + 60000)).toMatch(/^Last seen at /);
+  expect(formatLastSeen(noon, noon + 86400000)).toMatch(/22/);
+});
+
+describe('changing the end of a running session', () => {
+  const END = new Date(2026, 11, 22, 12).getTime();
+  const LENGTH = lineX(520, 1) - lineX(520, 0);
+  const at = (hours: number) => fractionOf(hours * 60, LONG_STOPS);
+  const session = (hours: number, more: Partial<MacStatus> = {}, state: Partial<Controller> = {}) =>
+    controller({
+      status: {
+        held: true, remainingSeconds: hours * 3600, keepDisplayOn: false, available: true,
+        power: 'ac', maxSeconds: 86400, cutByBattery: false, ...more,
+      },
+      holdSecondsLeft: hours * 3600,
+      holdEndsAt: END,
+      ...state,
+    });
+  const rope = () => screen.getByLabelText('Session end');
+  const touch = (x: number) => ({ nativeEvent: { pageX: x, pageY: 300 } });
+  const grab = () => fireEvent(rope(), 'responderGrant', touch(200));
+  /** Moves the ring by the distance between two times. */
+  const move = (from: number, to: number) =>
+    fireEvent(rope(), 'responderMove', touch(200 + (at(to) - at(from)) * LENGTH));
+  const release = () => fireEvent(rope(), 'responderRelease', touch(0));
+
+  test('shows the new end while pulling back, and sends it once on release', async () => {
+    const state = session(2);
+    await render(home(state));
+    await grab();
+    expect(screen.getByText('No change')).toBeTruthy();
+    await move(2, 1);
+    expect(screen.getByText(`New end: ${formatClock(END - 3600000)}`)).toBeTruthy();
+    expect(screen.getByLabelText('1 hour chosen')).toBeTruthy();
+    expect(screen.getByText('1 hour less')).toBeTruthy();
+    expect(state.setEnd).not.toHaveBeenCalled();
+    await release();
+    expect(state.setEnd).toHaveBeenCalledTimes(1);
+    expect(state.setEnd).toHaveBeenCalledWith(3600);
+  });
+
+  test('a touch without a pull, or a pull that returns, sends nothing', async () => {
+    const state = session(2);
+    await render(home(state));
+    await grab();
+    await release();
+    await grab();
+    await move(2, 4);
+    await move(2, 2);
+    await release();
+    expect(state.setEnd).not.toHaveBeenCalled();
+  });
+
+  test('the area around the rope does not take a pull the rope already has', async () => {
+    await render(home(session(2)));
+    let around = rope().parent!;
+    while (!around.props.onMoveShouldSetResponder) around = around.parent!;
+    const wants = () => around.props.onMoveShouldSetResponder(touch(600));
+    expect(wants()).toBe(true);
+    await grab();
+    expect(wants()).toBe(false);
+    await release();
+    expect(wants()).toBe(true);
+  });
+
+  test('pulling to nothing stops at five minutes and never ends the session', async () => {
+    const state = session(1);
+    await render(home(state));
+    await grab();
+    await fireEvent(rope(), 'responderMove', touch(-5000));
+    expect(screen.getByText(/5 minutes is the shortest/)).toBeTruthy();
+    await release();
+    expect(state.setEnd).toHaveBeenCalledWith(300);
+    expect(state.release).not.toHaveBeenCalled();
+  });
+
+  test('a change on the Mac mid-drag does not move the choice', async () => {
+    const state = session(2);
+    await render(home(state));
+    await grab();
+    await move(2, 1);
+    const changed = session(4, {}, { setEnd: state.setEnd, holdEndsAt: END + 7200000 });
+    await screen.rerender(home(changed));
+    expect(screen.getByLabelText('1 hour chosen')).toBeTruthy();
+    expect(screen.getByText(`New end: ${formatClock(END - 3600000)}`)).toBeTruthy();
+    expect(screen.getByText('3 hours less')).toBeTruthy();
+    await release();
+    expect(state.setEnd).toHaveBeenCalledWith(3600);
+  });
+
+  test('unplugging mid-drag lowers the limit under the finger', async () => {
+    const state = session(2);
+    await render(home(state));
+    await grab();
+    await move(2, 12);
+    expect(screen.getByLabelText('12 hours chosen')).toBeTruthy();
+    await screen.rerender(home(session(2, { power: 'battery', maxSeconds: 28800 }, { setEnd: state.setEnd })));
+    expect(screen.getByLabelText('8 hours chosen')).toBeTruthy();
+    expect(screen.getByText('Plug in your Mac for more than 8 hours.')).toBeTruthy();
+    await release();
+    expect(state.setEnd).toHaveBeenCalledWith(28800);
+  });
+
+  test('a session that ends on the Mac mid-drag sends nothing', async () => {
+    const state = session(2);
+    await render(home(state));
+    await grab();
+    await move(2, 1);
+    await screen.rerender(home(controller({ status: IDLE, setEnd: state.setEnd })));
+    expect(screen.queryByLabelText('Session end')).toBeNull();
+    expect(state.setEnd).not.toHaveBeenCalled();
+  });
+
+  test('VoiceOver swipes choose a time and send it once they stop', async () => {
+    jest.useFakeTimers();
+    try {
+      const state = session(1);
+      await render(home(state));
+      const swipe = (actionName: string) =>
+        fireEvent(rope(), 'accessibilityAction', { nativeEvent: { actionName } });
+      await swipe('decrement');
+      await swipe('decrement');
+      expect(rope().props.accessibilityValue.text).toMatch(/30 minutes left/);
+      expect(state.setEnd).not.toHaveBeenCalled();
+      await act(async () => { await jest.advanceTimersByTimeAsync(1300); });
+      expect(state.setEnd).toHaveBeenCalledTimes(1);
+      expect(state.setEnd).toHaveBeenCalledWith(1800);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a button takes 15 minutes off, but not below five', async () => {
+    const state = session(1);
+    await render(home(state));
+    await fireEvent.press(screen.getByLabelText('Remove 15 minutes'));
+    expect(state.setEnd).toHaveBeenCalledWith(2700);
+    await screen.rerender(home(session(0.25)));
+    expect(screen.getByLabelText('Remove 15 minutes')).toBeDisabled();
+  });
+
+  const ADDS = ['Add 15 minutes', 'Add 30 minutes', 'Add 1 hour'];
+  const REMOVE = 'Remove 15 minutes';
+  const part = (name: string) => screen.getByRole('button', { name });
+
+  test('four time controls each ask for their own change', async () => {
+    const state = session(2);
+    await render(home(state));
+    for (const label of ['−15m', '+15m', '+30m', '+1h']) expect(screen.getByText(label)).toBeTruthy();
+    for (const name of ADDS) await fireEvent.press(part(name));
+    expect(jest.mocked(state.extend).mock.calls).toEqual([[15], [30], [60]]);
+    expect(state.setEnd).not.toHaveBeenCalled();
+    await fireEvent.press(part(REMOVE));
+    expect(jest.mocked(state.setEnd).mock.calls).toEqual([[6300]]);
+    expect(state.extend).toHaveBeenCalledTimes(3);
+  });
+
+  test('an older Mac gets the three ways to add time', async () => {
+    const state = controller({
+      status: { ...IDLE, held: true, remainingSeconds: 3600 }, holdSecondsLeft: 3600, holdEndsAt: END,
+    });
+    await render(home(state));
+    expect(screen.queryByText('−15m')).toBeNull();
+    for (const name of ADDS) await fireEvent.press(part(name));
+    expect(jest.mocked(state.extend).mock.calls).toEqual([[15], [30], [60]]);
+  });
+
+  test('time cannot be added at the limit, nor taken off near the minimum', async () => {
+    const left = (seconds: number, more: Partial<MacStatus> = {}) =>
+      home(session(2, more, { holdSecondsLeft: seconds }));
+    const battery = { power: 'battery', maxSeconds: 28800 } as const;
+    await render(left(28800, battery));
+    for (const name of ADDS) expect(part(name)).toBeDisabled();
+    expect(part(REMOVE)).toBeEnabled();
+    expect(screen.getByText('Plug in your Mac for more than 8 hours.')).toBeTruthy();
+    await screen.rerender(left(28740, battery));
+    for (const name of ADDS) expect(part(name)).toBeEnabled();
+    await screen.rerender(left(86400));
+    for (const name of ADDS) expect(part(name)).toBeDisabled();
+    expect(screen.getByText('24 hours is the longest session.')).toBeTruthy();
+    await screen.rerender(left(1200));
+    expect(part(REMOVE)).toBeEnabled();
+    await screen.rerender(left(1199));
+    expect(part(REMOVE)).toBeDisabled();
+    for (const name of ADDS) expect(part(name)).toBeEnabled();
+  });
+
+  test('the time controls wait for a request, but not for a finger on the rope', async () => {
+    await render(home(session(2)));
+    await grab();
+    await move(2, 1);
+    for (const name of [REMOVE, ...ADDS]) expect(part(name)).toBeEnabled();
+    await screen.rerender(home(session(2, {}, { busy: 'extend' })));
+    for (const name of [REMOVE, ...ADDS]) expect(part(name)).toBeDisabled();
+  });
+
+  test('says when the Mac cut or limited the session', async () => {
+    const battery = { power: 'battery', maxSeconds: 28800 } as const;
+    await render(home(session(8, { ...battery, cutByBattery: true })));
+    expect(screen.getByText('Mac unplugged, so this was cut to 8 hours.')).toBeTruthy();
+    await screen.rerender(home(session(8, battery)));
+    expect(screen.getByText('Plug in your Mac for more than 8 hours.')).toBeTruthy();
+    await screen.rerender(home(session(8, battery, { limited: true })));
+    expect(screen.getByText('Set to 8 hours. Plug in your Mac for more than 8 hours.')).toBeTruthy();
+  });
+
+  test('warns, without blocking, when the end is dragged past the battery', async () => {
+    const battery = { power: 'battery', maxSeconds: 28800, batteryPercent: 40, batterySeconds: 3 * 3600 } as const;
+    const state = session(2, battery, { checkedAt: END - 7200000 });
+    await render(home(state));
+    expect(screen.getByText(/^Battery should last until about /)).toBeTruthy();
+    await grab();
+    await move(2, 4);
+    expect(screen.getByText(/^2 hours more\. Battery will probably run out first, about /)).toBeTruthy();
+    await release();
+    expect(state.setEnd).toHaveBeenCalledWith(4 * 3600);
+  });
+
+  test('a running session that outlasts the battery is flagged and left alone', async () => {
+    const battery = { power: 'battery', maxSeconds: 28800, batteryPercent: 20, batterySeconds: 3600 } as const;
+    const state = session(4, { ...battery, cutByBattery: true }, { checkedAt: END - 4 * 3600000 });
+    await render(home(state));
+    expect(screen.getByText(/cut to 8 hours\. Battery will probably run out first, about /)).toBeTruthy();
+    expect(rope().props.accessibilityValue.text).toMatch(/battery will probably run out first$/);
+    expect(screen.getByLabelText('4 hours left')).toBeTruthy();
+    expect(state.setEnd).not.toHaveBeenCalled();
+    expect(state.release).not.toHaveBeenCalled();
+  });
+
+  test('an older Mac can be extended but not dragged', async () => {
+    const state = controller({
+      status: { ...IDLE, held: true, remainingSeconds: 3600 }, holdSecondsLeft: 3600, holdEndsAt: END,
+    });
+    await render(home(state));
+    expect(screen.queryByLabelText('Session end')).toBeNull();
+    expect(screen.queryByLabelText('Remove 15 minutes')).toBeNull();
+    expect(screen.queryByText('24h')).toBeNull();
+    expect(screen.getByLabelText('Add 30 minutes')).toBeTruthy();
+  });
+});
+
+test('sessions over 8 hours are offered only while the Mac is plugged in', async () => {
+  const longest = async (state: Controller) => {
+    await screen.rerender(home(state));
+    for (let i = 0; i < 9; i++) {
+      await fireEvent(screen.getByLabelText('Session length'), 'accessibilityAction', {
+        nativeEvent: { actionName: 'increment' },
+      });
+    }
+  };
+  const ac = { ...IDLE, power: 'ac', maxSeconds: 86400, cutByBattery: false } as const;
+  const battery = { ...ac, power: 'battery', maxSeconds: 28800 } as const;
+  await render(home(controller({ status: battery })));
+  await longest(controller({ status: battery }));
+  expect(screen.getByLabelText('Keep awake for 8 hours')).toBeTruthy();
+  expect(screen.getByText('Plug in your Mac for more than 8 hours.')).toBeTruthy();
+  const plugged = controller({ status: ac });
+  await longest(plugged);
+  await fireEvent.press(screen.getByLabelText('Keep awake for 24 hours'));
+  expect(plugged.hold).toHaveBeenCalledWith(1440, false);
+  await screen.rerender(home(controller({ status: battery })));
+  expect(screen.getByLabelText('Keep awake for 8 hours')).toBeTruthy();
+});
+
+test('a session longer than the battery can still be started', async () => {
+  const status = {
+    ...IDLE, power: 'battery', maxSeconds: 28800, cutByBattery: false, batteryPercent: 30, batterySeconds: 5400,
+  } as const;
+  const state = controller({ status, checkedAt: Date.now() });
+  await render(home(state));
+  expect(screen.getByText(/^Battery should last until about /)).toBeTruthy();
+  await fireEvent(screen.getByLabelText('Session length'), 'accessibilityAction', {
+    nativeEvent: { actionName: 'increment' },
+  });
+  expect(screen.getByText(/^Battery will probably run out first, about /)).toBeTruthy();
+  await fireEvent.press(screen.getByLabelText('Keep awake for 2 hours'));
+  expect(state.hold).toHaveBeenCalledWith(120, false);
+});
+
+test('a Mac with no estimate yet shows its charge and no time', async () => {
+  const status = { ...IDLE, power: 'battery', maxSeconds: 28800, cutByBattery: false, batteryPercent: 16 } as const;
+  await render(home(controller({ status, checkedAt: Date.now() })));
+  expect(screen.getByText('Battery at 16%, no estimate yet.')).toBeTruthy();
+  expect(screen.queryByText(/about \d/)).toBeNull();
+});

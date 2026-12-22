@@ -1,0 +1,19 @@
+{
+  "name": "holdfast-relay",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --ip 127.0.0.1 --port 8787",
+    "dev:test": "wrangler dev --ip 127.0.0.1 --port 8787 --var ENTITLEMENT_MODE:test",
+    "dev:web": "wrangler dev --ip 127.0.0.1 --port 8788 --inspector-port 9788 --persist-to .wrangler/web --var ENTITLEMENT_MODE:web",
+    "dev:lan": "scripts/dev-lan.sh",
+    "types": "wrangler types --strict-vars false",
+    "typecheck": "wrangler types --strict-vars false && tsc --noEmit",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  }
+}

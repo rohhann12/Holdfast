@@ -1,0 +1,9 @@
+{
+  "version": "0.3.0",
+  "build": "2",
+  "macos": "13",
+  "intel": false,
+  "bytes": 555129,
+  "sha256": "f6f5976280036d24f3e110450a998b8402df91f5ecc50578479855b0516e367d",
+  "notarized": false
+}
