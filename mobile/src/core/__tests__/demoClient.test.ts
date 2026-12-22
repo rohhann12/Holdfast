@@ -88,3 +88,10 @@ it('simulates a draining battery, and one without an estimate yet', async () => 
   expect(status).toMatchObject({ power: 'battery', maxSeconds: 28800, batteryPercent: expect.any(Number) });
   expect(status).not.toHaveProperty('batterySeconds');
 });
+
+it('simulates a Mac that goes quiet during a session', async () => {
+  const client = createDemoClient({ now: () => 5000, testState: 'stops' });
+  await expect(client.status()).resolves.toMatchObject({ held: true, remainingSeconds: 3600 });
+  await expect(client.status()).rejects.toMatchObject({ kind: 'mac_offline', lastSeen: 5 });
+  await expect(client.release()).rejects.toMatchObject({ kind: 'mac_offline' });
+});

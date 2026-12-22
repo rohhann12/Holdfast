@@ -3,8 +3,11 @@ import { RelayError, type MacStatus, type Power, type RelayClient } from './type
 
 export type DemoClientOptions = {
   now?: () => number;
-  /** Test state only: every call fails as it would with a locked, revoked or offline Mac. */
-  testState?: 'remote_locked' | 'revoked' | 'offline';
+  /**
+   * Test state only. `stops`: a running session answers once, then the Mac goes quiet. The others
+   * fail every call as a locked, revoked or offline Mac would.
+   */
+  testState?: 'remote_locked' | 'revoked' | 'offline' | 'stops';
 };
 
 /** `battery_no_estimate`: just unplugged, before macOS can say how long the charge will last. */
@@ -103,6 +106,23 @@ export function createDemoClient(options: DemoClientOptions = {}): DemoClient {
 
   const { testState } = options;
   if (!testState) return { ...simulated, setPower };
+
+  if (testState === 'stops') {
+    const startedAt = now();
+    holdEndsAt = startedAt + 3600000;
+    let answered = false;
+    const quiet = async (): Promise<never> => {
+      throw new RelayError('mac_offline', 'Demo test state: the Mac stopped answering.', {
+        lastSeen: Math.floor(startedAt / 1000),
+      });
+    };
+    const once = async () => {
+      if (answered) return quiet();
+      answered = true;
+      return status();
+    };
+    return { status: once, hold: quiet, extend: quiet, setEnd: quiet, release: quiet, unpair: quiet, setPower };
+  }
 
   const errors = {
     remote_locked: () => new RelayError('remote_locked', 'Demo test state: remote access is locked.'),

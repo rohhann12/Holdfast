@@ -6,12 +6,16 @@ import {
   type ActionName,
   type Controller,
   type ControllerState,
+  type LostSession,
   type MacStatus,
   type RelayClient,
   type RelayErrorKind,
 } from './types';
 
-type Snapshot = Omit<ControllerState, 'holdSecondsLeft'>;
+type Snapshot = Omit<ControllerState, 'holdSecondsLeft' | 'stale'>;
+
+/** Polls run every 10 seconds, so an answer older than this means at least one went missing. */
+const STALE_MS = 25000;
 
 /** Answers this close to the current end time are the same end, seen through rounding and delay. */
 const SAME_END_MS = 2500;
@@ -45,6 +49,7 @@ const EMPTY: Snapshot = {
   checkedAt: null,
   holdEndsAt: null,
   limited: false,
+  lost: null,
   busy: null,
   error: null,
 };
@@ -76,6 +81,15 @@ const answered = (status: MacStatus): Partial<Snapshot> => {
   };
 };
 
+function lostSession(previous: Snapshot, next: Snapshot): LostSession | null {
+  if (next.status) return null;
+  if (next.error && next.error.kind !== 'mac_offline' && !UNCERTAIN.includes(next.error.kind)) return null;
+  if (previous.status?.held && previous.holdEndsAt !== null && previous.checkedAt !== null) {
+    return { endsAt: previous.holdEndsAt, answeredAt: previous.checkedAt };
+  }
+  return previous.lost;
+}
+
 function merge(previous: Snapshot, patch: Partial<Snapshot>): Snapshot {
   const next = { ...previous, ...patch };
   const { holdEndsAt: end } = previous;
@@ -84,6 +98,7 @@ function merge(previous: Snapshot, patch: Partial<Snapshot>): Snapshot {
     if (same && end > next.checkedAt) next.holdEndsAt = end;
   }
   if (!next.status?.held) next.limited = false;
+  next.lost = lostSession(previous, next);
   return next;
 }
 
@@ -253,7 +268,9 @@ export function useHelperController(client: RelayClient): Controller {
     checkedAt,
     holdSecondsLeft,
     holdEndsAt,
+    stale: counting && now - checkedAt! > STALE_MS,
     limited: current.limited,
+    lost: current.lost,
     busy: current.busy,
     error: current.error,
     refresh,

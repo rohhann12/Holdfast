@@ -32,7 +32,8 @@ type Props = {
   onForget: () => void;
 };
 
-function connectionLine({ status, error, busy }: Controller): string {
+function connectionLine({ status, error, busy, stale }: Controller): string {
+  if (stale) return 'Not answering';
   if (status) return status.held ? 'Online, held awake' : 'Online, free to sleep';
   if (error?.kind === 'mac_offline' || error?.kind === 'mac_timeout') return 'Offline';
   return !error && busy ? 'Checking…' : 'Not connected';
