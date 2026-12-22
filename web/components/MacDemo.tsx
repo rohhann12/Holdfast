@@ -2,6 +2,7 @@ import { type ReactNode, type Ref, useState } from 'react';
 
 import { fractionOf, STOP_LABELS, STOPS } from '../lib/rope.ts';
 import { MAC_SLACK, MAC_WIDTH, MacFooter, MacLine } from './MacPopover.tsx';
+import { TimeButtons } from './TimeButtons.tsx';
 import { Timer } from './Timer.tsx';
 import { clock, type DemoSession, short, spoken } from './useDemoSession.ts';
 import { useSpring } from './useSpring.ts';
@@ -66,13 +67,7 @@ export function MacDemo({ session, idle, slack, line, children }: Props) {
           </MacLine>
           {held ? (
             <>
-              <div className="pop-row">
-                {[15, 30, 60].map((more) => (
-                  <button key={more} type="button" className="pop-button" onClick={() => session.extend(more)}>
-                    +{short(more * 60)}
-                  </button>
-                ))}
-              </div>
+              <TimeButtons session={session} />
               <button type="button" className="pop-button solid" onClick={session.end}>End session</button>
             </>
           ) : (

@@ -3,7 +3,7 @@ import type { ReactNode, Ref } from 'react';
 import { curve, STOP_LABELS } from '../lib/rope.ts';
 import { Ring, Rope } from './Rope.tsx';
 
-/** The Mac app's menu bar popover (HoldfastMac/Sources/Holdfast/PopoverView.swift, 0.3.0), same sizes and words. */
+/** The Mac app's menu bar popover (mac/Sources/Holdfast/PopoverView.swift), same sizes and words. */
 export const MAC_WIDTH = 336;
 export const MAC_SLACK = 14;
 

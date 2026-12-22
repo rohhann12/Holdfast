@@ -197,6 +197,15 @@ h1 span, h2 > span, h3 > span { opacity: 0.6; }
 .held .pop-stops { opacity: 0.75; }
 .pop-row { display: flex; gap: 8px; }
 .pop-button { display: flex; flex: 1; align-items: center; justify-content: center; min-height: 36px; padding: 0 12px; border: 1.5px solid var(--ink); border-radius: 8px; background: #fff; font-size: 13px; font-weight: 600; text-decoration: none; }
+.time-buttons { display: flex; gap: 12px; }
+.time-buttons > * { display: flex; flex: 1; overflow: hidden; border: 1.5px solid var(--ink); border-radius: 8px; }
+.time-buttons > .more { flex: 3; background: var(--rope-live); }
+.time-buttons > :has(:disabled) { background: none; opacity: 0.4; }
+.time-buttons button { flex: 1; height: 33px; padding: 0; border: 0; background: none; font: 800 22px/1 var(--display); }
+.time-buttons button + button { border-left: 1px solid var(--ink); }
+.time-buttons button:active { background: var(--ink); color: #fff; }
+.time-buttons button:focus-visible { outline-offset: -4px; }
+.time-buttons button:disabled { cursor: default; }
 .pop-button.solid { background: var(--ink); color: #fff; }
 .pop-button.accent { background: var(--oilskin); }
 .pop-button:active { opacity: 0.7; }
@@ -255,16 +264,18 @@ h1 span, h2 > span, h3 > span { opacity: 0.6; }
 .ui-hint { margin: 10px 0 auto; padding: 0 24px; font-size: 16px; color: var(--muted); }
 .knot-label { font: 800 20px var(--display); }
 .ui-actions { display: grid; gap: 14px; padding: 0 24px; }
-.ui-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 54px; }
+.ui-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 60px; }
 .ui-option { font-size: 18px; font-weight: 600; cursor: pointer; }
 .ui-option input { appearance: none; position: relative; width: 51px; height: 31px; margin: 0; border-radius: 16px; background: #9fb0b6; cursor: pointer; transition: background 0.2s; }
 .ui-option input::after { content: ''; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; transition: left 0.2s; }
 .ui-option input:checked { background: var(--ink); }
 .ui-option input:checked::after { left: 22px; }
-.ui-line-button { flex: 1; height: 54px; padding: 0; border: 2.5px solid var(--ink); border-radius: 16px; background: none; font-size: 18px; font-weight: 700; }
 .ui-main { height: 68px; border: 2.5px solid var(--ink); border-radius: 20px; background: var(--oilskin); font: 800 30px/1 var(--display); }
 .hero[data-held] .ui-main { background: var(--ink); color: #fff; }
-.ui-main:active, .ui-line-button:active { opacity: 0.65; }
+.ui-main:active { opacity: 0.65; }
+.ui .time-buttons > * { border-width: 2.5px; border-radius: 18px; }
+.ui .time-buttons button { height: 55px; font-size: 26px; }
+.ui .time-buttons button + button { border-left-width: 1.5px; }
 .ui-note { font-size: 14px; line-height: 20px; color: var(--muted); }
 
 /* The download. Phones and tablets get the phone app note and a link to send, since a DMG is no use there. */
@@ -498,7 +509,7 @@ footer { overflow: hidden; padding-block: clamp(48px, 7vw, 110px) 44px; backgrou
   .duo-hero .stage { gap: 26px; }
   .duo-hero .mac { min-height: 271px; margin-top: 0; }
   .duo-hero .phone { align-self: center; }
-  .duo-hero .mac :is(.pop-row, .pop-session > .pop-button, .pop-session > .pop-option, .pop-note, .pop-phone, .pop-footer) { display: none; }
+  .duo-hero .mac :is(.time-buttons, .pop-session > .pop-button, .pop-session > .pop-option, .pop-note, .pop-phone, .pop-footer) { display: none; }
   .phone { --s: 0.8; }
   .basics ul { grid-template-columns: minmax(0, 1fr); }
   .basics li { min-height: 0; }

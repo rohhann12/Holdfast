@@ -169,8 +169,10 @@ test('the hero demo runs, extends and ends', async () => {
   const phone = demo.getByRole('group', { name: 'Holdfast on the phone, demo' });
   const mac = demo.getByRole('group', { name: 'Holdfast on the Mac, demo' });
   await mac.getByRole('timer', { name: '1h left' }).waitFor();
-  await phone.getByRole('button', { name: '+1 h' }).click();
+  await phone.getByRole('button', { name: 'Add 1 hour' }).click();
   await mac.getByRole('timer', { name: '2h left' }).waitFor();
+  await phone.getByRole('button', { name: 'Take off 15 minutes' }).click();
+  await mac.getByRole('timer', { name: '1h 45m left' }).waitFor();
   await phone.getByRole('button', { name: 'End session' }).click();
   await mac.getByText('Keep it awake for').waitFor();
   const slider = phone.getByRole('slider');
@@ -182,6 +184,7 @@ test('the hero demo runs, extends and ends', async () => {
   await mac.getByRole('button', { name: 'Keep awake for 8 hours' }).click();
   await phone.getByText('Online, held awake').waitFor();
   await mac.getByRole('timer', { name: '8h left' }).waitFor();
+  assert.equal(await phone.getByRole('button', { name: 'Add 15 minutes' }).isDisabled(), true);
   await demo.close();
 });
 

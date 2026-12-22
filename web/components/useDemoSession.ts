@@ -78,9 +78,9 @@ export function useDemoSession() {
       touch();
       start(length);
     },
-    extend(more: number) {
+    change(minutes: number) {
       touch();
-      setEndsAt((end) => Math.min((end ?? Date.now()) + more * 60_000, Date.now() + MAX_SECONDS * 1000));
+      setEndsAt((end) => Math.min((end ?? Date.now()) + minutes * 60_000, Date.now() + MAX_SECONDS * 1000));
     },
     end() {
       touch();

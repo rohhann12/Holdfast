@@ -7,6 +7,7 @@ import { MacDemo } from './MacDemo.tsx';
 import { MAC_SLACK, MAC_WIDTH, macEdgeY } from './MacPopover.tsx';
 import { KnotLine, lineEdgeY, lineFraction, Rope } from './Rope.tsx';
 import { Stage } from './Stage.tsx';
+import { TimeButtons } from './TimeButtons.tsx';
 import { Timer } from './Timer.tsx';
 import { spoken, useDemoSession } from './useDemoSession.ts';
 import { useIsomorphicLayoutEffect, useSpring } from './useSpring.ts';
@@ -194,16 +195,7 @@ export function Hero({ children }: { children: ReactNode }) {
                 <p className="ui-hint">{held ? 'Pull the ring to change when it ends.' : 'Pull the ring to a time.'}</p>
                 <div className="ui-actions">
                   {held ? (
-                    <div className="ui-row">
-                      {[15, 30, 60].map((more) => (
-                        <button key={more} type="button" className="ui-line-button" onClick={() => {
-                            session.extend(more);
-                            session.signal();
-                          }}>
-                          +{more < 60 ? `${more} min` : '1 h'}
-                        </button>
-                      ))}
-                    </div>
+                    <TimeButtons session={session} onChange={session.signal} />
                   ) : (
                     <label className="ui-row ui-option">
                       Keep the screen on too

@@ -1,4 +1,4 @@
-/** The rope geometry of the Holdfast phone app (HoldfastMobile/src/ui/geometry.ts), so both draw the same rope. */
+/** The rope geometry of the Holdfast phone app (mobile/src/ui/geometry.ts), so both draw the same rope. */
 export type Point = readonly [x: number, y: number];
 
 export const STOPS = [15, 30, 60, 120, 240, 480];
