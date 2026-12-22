@@ -13,16 +13,17 @@ const TRAVEL = WIDTH - HEIGHT;
 /** The same cap as the buttons; past it the words take four lines beside the switch. */
 const MAX_SCALE = 1.6;
 
-type Props = { label: string; value: boolean; onChange: (value: boolean) => void; theme: Theme };
+type Props = { label: string; value: boolean; onChange: (value: boolean) => void; theme: Theme; disabled?: boolean; busy?: boolean };
 
 /** A row that turns something on or off, wherever it is tapped. */
-export function Toggle({ label, value, onChange, theme }: Props) {
+export function Toggle({ label, value, onChange, theme, disabled = false, busy = false }: Props) {
   const x = useSpring(value ? TRAVEL : 0, 700, 48);
   return (
     <Pressable
       accessibilityRole="switch"
       accessibilityLabel={label}
-      accessibilityState={{ checked: value }}
+      accessibilityState={{ checked: value, disabled, busy }}
+      disabled={disabled}
       onPress={() => {
         tapFeedback();
         onChange(!value);
@@ -31,7 +32,7 @@ export function Toggle({ label, value, onChange, theme }: Props) {
     >
       <Text maxFontSizeMultiplier={MAX_SCALE} style={[styles.text, styles.label, { color: theme.text }]}>{label}</Text>
       <Text maxFontSizeMultiplier={MAX_SCALE} style={[styles.text, { color: theme.text }]}>
-        {value ? 'On' : 'Off'}
+        {busy ? 'Asking…' : value ? 'On' : 'Off'}
       </Text>
       <View
         style={[

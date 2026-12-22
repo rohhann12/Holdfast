@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import type { Controller, LostSession, RelayErrorKind } from '../core';
+import type { Controller, Lid, LostSession, RelayErrorKind } from '../core';
 import { Button } from './components';
 import { formatAgo, formatClock, formatLastSeen } from './format';
 import { PartedRope } from './Rope';
 import { DISPLAY, type Theme } from './theme';
 
 type Message = { title: string; detail: string };
+
+/** Points at a closed lid only where the Mac had said that would put it to sleep. */
+function whySilent(lid?: Lid): string {
+  if (lid?.mode === 'active') return 'even with the lid closed, but it may be asleep or offline now.';
+  if (lid) return 'but it may be asleep now. Closing the lid does that while closed-lid mode is off.';
+  return 'but it may be asleep now.';
+}
 
 /** A session was running when the answers stopped, so the Mac is not known to be awake any more. */
 function explainLost(lost: LostSession, kind?: RelayErrorKind): Message {
@@ -20,7 +27,7 @@ function explainLost(lost: LostSession, kind?: RelayErrorKind): Message {
   }
   return {
     title: 'Your Mac stopped answering',
-    detail: `${due}, but it may be asleep now. This phone can’t wake it. Open it, then check again.`,
+    detail: `${due}, ${whySilent(lost.lid)} This phone can’t wake it. Open it, then check again.`,
   };
 }
 

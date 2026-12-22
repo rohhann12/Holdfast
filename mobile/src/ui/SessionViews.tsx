@@ -5,6 +5,7 @@ import { BATTERY_MAX_SECONDS, type Controller, MIN_SECONDS } from '../core';
 import { batteryNote, batteryOf, runsOutBefore, runsOutNote } from './battery';
 import { Button } from './components';
 import { formatClock, formatEnd, spokenDuration } from './format';
+import { lidIsOn, lidNote, lidWarning, LID_SWITCH } from './lid';
 import { DurationPicker, RemainingLine } from './SessionLines';
 import { DISPLAY, type Theme } from './theme';
 import { REMOVE_MINUTES, TimeControls } from './TimeControls';
@@ -22,6 +23,28 @@ function ActionError({ controller, theme }: Omit<Props, 'width'>) {
     <Text accessibilityRole="alert" style={[styles.note, styles.error, { color: theme.danger }]}>
       {controller.error.message}
     </Text>
+  );
+}
+
+function LidSwitch({ controller, theme }: Omit<Props, 'width'>) {
+  const lid = controller.status?.lid;
+  const warning = lidWarning(lid);
+  useEffect(() => {
+    if (warning) AccessibilityInfo.announceForAccessibility(warning);
+  }, [warning]);
+  if (!lid || lid.mode === 'setup') return null;
+  return (
+    <View>
+      <Toggle
+        label={LID_SWITCH}
+        value={lidIsOn(lid)}
+        busy={controller.busy === 'setLid'}
+        disabled={controller.busy !== null}
+        onChange={(on) => void controller.setLid(on)}
+        theme={theme}
+      />
+      {warning && <Text style={[styles.note, styles.strong, { color: theme.text }]}>{warning}</Text>}
+    </View>
   );
 }
 
@@ -66,6 +89,7 @@ export function IdleView({ controller, width, theme }: Props) {
       </View>
       <View style={styles.actions}>
         <Toggle label="Keep the screen on too" value={keepDisplayOn} onChange={setKeepDisplayOn} theme={theme} />
+        <LidSwitch controller={controller} theme={theme} />
         <ActionError controller={controller} theme={theme} />
         <Button
           label="Keep awake"
@@ -78,7 +102,7 @@ export function IdleView({ controller, width, theme }: Props) {
         />
         <Text style={[styles.note, { color: theme.muted }]}>
           {status?.available
-            ? 'Closing the lid, choosing Sleep or a low battery still puts it to sleep.'
+            ? lidNote(status.lid)
             : 'An idle Mac can drop offline. To keep reaching it, turn on “Stay available when idle” in Holdfast on the Mac.'}
         </Text>
       </View>
@@ -212,6 +236,7 @@ export function HeldView({ controller, width, theme }: Props) {
             theme={theme}
           />
         </View>
+        <LidSwitch controller={controller} theme={theme} />
         <Button
           label="End session"
           variant="solid"
@@ -222,7 +247,7 @@ export function HeldView({ controller, width, theme }: Props) {
         />
         <Text style={[styles.note, { color: theme.muted }]}>
           {status?.keepDisplayOn ? 'The screen stays on too. ' : ''}
-          Closing the lid, choosing Sleep or a low battery still puts it to sleep.
+          {lidNote(status?.lid, stale)}
         </Text>
       </View>
     </View>

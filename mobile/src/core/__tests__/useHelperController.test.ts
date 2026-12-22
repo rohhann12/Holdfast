@@ -14,6 +14,7 @@ function fake(overrides: Partial<RelayClient> = {}) {
     hold: jest.fn(async () => held),
     extend: jest.fn(async () => ({ ...held, remainingSeconds: 990 })),
     setEnd: jest.fn(async (remainingSeconds: number) => ({ ...held, remainingSeconds })),
+    setLid: jest.fn(async (on: boolean) => ({ ...held, lid: { closed: false, mode: on ? 'starting' : 'off' } as const })),
     release: jest.fn(async () => idle),
     unpair: jest.fn(async () => {}),
   } satisfies RelayClient;
@@ -337,4 +338,23 @@ it('has no lost session without one running, or after a definite refusal', async
   client.status.mockRejectedValueOnce(new RelayError('unknown_device', 'x'));
   await act(async () => result.current.refresh());
   expect(result.current).toMatchObject({ lost: null, error: { kind: 'unknown_device' } });
+});
+
+it('takes the lid from the Mac’s answer, and keeps it when the Mac goes quiet', async () => {
+  const client = fake({ status: jest.fn(async () => held) });
+  const { result } = await mount(client);
+  await act(() => result.current.setLid(true));
+  expect(client.setLid).toHaveBeenCalledWith(true);
+  expect(result.current.status?.lid).toEqual({ closed: false, mode: 'starting' });
+  client.status = jest.fn(async () => { throw new RelayError('mac_offline', 'x'); });
+  await advance(5000);
+  await act(() => result.current.poll());
+  expect(result.current.lost?.lid).toEqual({ closed: false, mode: 'starting' });
+});
+
+it('reads the status again when the Mac has to be set up first', async () => {
+  const client = fake({ setLid: jest.fn(async () => { throw new RelayError('lid_setup_needed', 'x'); }) });
+  const { result } = await mount(client);
+  await act(() => result.current.setLid(true));
+  expect(result.current).toMatchObject({ status: idle, error: { kind: 'lid_setup_needed' } });
 });

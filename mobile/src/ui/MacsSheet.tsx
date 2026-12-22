@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
-import type { Connection, createDemoClient, DemoPower, Pairing } from '../core';
+import type { Connection, createDemoClient, DemoLid, DemoPower, Pairing } from '../core';
 import { BuildLabel, Button, IconButton } from './components';
 import { PairingFlow, type PairingFlowProps } from './PairingFlow';
 import { DISPLAY, type Theme, useTheme } from './theme';
@@ -30,6 +30,13 @@ const DEMO_POWER: { label: string; value: DemoPower }[] = [
   { label: 'Plugged in', value: 'ac' },
   { label: 'On battery', value: 'battery' },
   { label: 'On battery, no estimate yet', value: 'battery_no_estimate' },
+];
+
+const DEMO_LID: { label: string; value: DemoLid }[] = [
+  { label: 'Lid open', value: 'open' },
+  { label: 'Lid closed', value: 'closed' },
+  { label: 'Closed-lid mode never turned on', value: 'not_set_up' },
+  { label: 'Closed-lid mode stopped by a low battery', value: 'stopped' },
 ];
 
 type RowProps = { label: string; selected: boolean; onPress: () => void; theme: Theme };
@@ -60,6 +67,8 @@ type Props = {
   onTestState: (state: DemoTestState) => void;
   power: DemoPower;
   onPower: (power: DemoPower) => void;
+  lid: DemoLid;
+  onLid: (lid: DemoLid) => void;
   onSelect: (connection: Connection) => void;
   onLeaveDemo: () => void;
   onPair: PairingFlowProps['onPair'];
@@ -76,6 +85,8 @@ export function MacsSheet({
   onTestState,
   power,
   onPower,
+  lid,
+  onLid,
   onSelect,
   onLeaveDemo,
   onPair,
@@ -164,6 +175,26 @@ export function MacsSheet({
                           theme={theme}
                           onPress={() => {
                             onPower(value);
+                            close();
+                          }}
+                        />
+                      ))}
+                    </View>
+                    <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={[styles.section, { color: theme.text }]}>
+                      Demo lid
+                    </Text>
+                    <Text style={[styles.note, { color: theme.muted }]}>
+                      A closed lid puts the Mac to sleep, unless closed-lid mode is on during a session.
+                    </Text>
+                    <View style={group}>
+                      {DEMO_LID.map(({ label, value }) => (
+                        <Row
+                          key={value}
+                          label={label}
+                          selected={value === lid}
+                          theme={theme}
+                          onPress={() => {
+                            onLid(value);
                             close();
                           }}
                         />

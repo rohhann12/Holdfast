@@ -58,7 +58,15 @@ const EMPTY: Snapshot = {
 const UNCERTAIN: RelayErrorKind[] = ['mac_timeout', 'timeout', 'network', 'bad_response'];
 
 /** After these, the Mac may or may not have acted, so status is read again. */
-const REREAD_AFTER: RelayErrorKind[] = ['mac_timeout', 'timeout', 'network', 'bad_response', 'not_held'];
+const REREAD_AFTER: RelayErrorKind[] = [
+  'mac_timeout',
+  'timeout',
+  'network',
+  'bad_response',
+  'not_held',
+  'no_lid',
+  'lid_setup_needed',
+];
 
 const toError = (error: unknown) =>
   error instanceof RelayError ? error : new RelayError('network', 'The request failed.');
@@ -85,7 +93,7 @@ function lostSession(previous: Snapshot, next: Snapshot): LostSession | null {
   if (next.status) return null;
   if (next.error && next.error.kind !== 'mac_offline' && !UNCERTAIN.includes(next.error.kind)) return null;
   if (previous.status?.held && previous.holdEndsAt !== null && previous.checkedAt !== null) {
-    return { endsAt: previous.holdEndsAt, answeredAt: previous.checkedAt };
+    return { endsAt: previous.holdEndsAt, answeredAt: previous.checkedAt, lid: previous.status.lid };
   }
   return previous.lost;
 }
@@ -222,6 +230,11 @@ export function useHelperController(client: RelayClient): Controller {
     },
     [run],
   );
+  const setLid = useCallback(
+    (on: boolean) =>
+      run('setLid', (session, apply) => command(session, apply, () => session.client.setLid(on))),
+    [run],
+  );
   const release = useCallback(
     () =>
       run('release', (session, apply) => command(session, apply, () => session.client.release())),
@@ -278,6 +291,7 @@ export function useHelperController(client: RelayClient): Controller {
     hold,
     extend,
     setEnd,
+    setLid,
     release,
   };
 }

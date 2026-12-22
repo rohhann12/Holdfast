@@ -22,6 +22,8 @@ import { HeldView, IdleView } from './SessionViews';
 import { type Mood, type Theme, useTheme } from './theme';
 
 const POLL_MS = 10000;
+/** macOS usually takes about a second to accept closed-lid mode. */
+const LID_POLL_MS = 2000;
 
 type Props = {
   controller: Controller;
@@ -34,7 +36,9 @@ type Props = {
 
 function connectionLine({ status, error, busy, stale }: Controller): string {
   if (stale) return 'Not answering';
-  if (status) return status.held ? 'Online, held awake' : 'Online, free to sleep';
+  if (status) {
+    return `Online${status.lid?.closed ? ', lid closed' : ''}, ${status.held ? 'held awake' : 'free to sleep'}`;
+  }
   if (error?.kind === 'mac_offline' || error?.kind === 'mac_timeout') return 'Offline';
   return !error && busy ? 'Checking…' : 'Not connected';
 }
@@ -70,6 +74,13 @@ export function HomeScreen({ controller, name, demo, onOpenMacs, onPairAgain, on
   useEffect(() => {
     if (ranOut) void refresh();
   }, [ranOut, refresh]);
+
+  const lidStarting = status?.lid?.mode === 'starting';
+  useEffect(() => {
+    if (!lidStarting) return;
+    const timer = setTimeout(() => void poll(), LID_POLL_MS);
+    return () => clearTimeout(timer);
+  }, [lidStarting, poll]);
 
   const removed = error?.kind === 'unknown_device';
   useEffect(() => {
