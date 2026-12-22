@@ -9,8 +9,7 @@ import { SITE_URL } from '../config.ts';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: 'Download Holdfast for Mac',
-  description: 'A free timer in your Mac’s menu bar that stops it idling to sleep. From 15 minutes to 8 hours, no account.',
+  title: 'Holdfast for Mac',
   alternates: { canonical: '/' },
 };
 

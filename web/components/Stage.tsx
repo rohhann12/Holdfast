@@ -21,9 +21,6 @@ export function Stage({ children }: { children: ReactNode }) {
       <div className="display" aria-hidden="true">
         <div className="display-bar">
           <b>Finder</b>
-          <span>File</span>
-          <span>Edit</span>
-          <span>View</span>
         </div>
       </div>
       {children}

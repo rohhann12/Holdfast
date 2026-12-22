@@ -7,7 +7,9 @@ This site is not deployed; only the download page in `download/` is. Checkout is
 
 ## Run locally
 
-    npm install
+Run everything from `web/`. Secrets, accounts and mail stay in `.env.local` and `.data`, which are ignored by git.
+
+    npm ci
     cp .env.example .env.local     # fill in the two secrets, set CHECKOUT_MODE=demo
     npm run build && npm start     # http://127.0.0.1:4310
     npm run seed                   # a Free and a Pro account, written to .data/test-accounts.txt
@@ -20,7 +22,10 @@ This site is not deployed; only the download page in `download/` is. Checkout is
 
     npm run release -- <Holdfast.dmg>     # checks the DMG, copies it in and writes lib/release.json
     npm run build:download                # the public page as plain files, in download/out
-    (cd download && wrangler deploy)      # https://download.holdfast-app.workers.dev
+    (cd ../relay && npm ci)               # once, for wrangler
+    (cd download && ../../relay/node_modules/.bin/wrangler deploy)
+
+That publishes https://download.holdfast-app.workers.dev. The same `wrangler` with `dev --port 4320` previews it locally.
 
 `release` refuses a DMG with a private address, test switch or home folder in it. The version, size, checksum and
 "not notarized" notes on both sites come from `lib/release.json`, so the notes go once a stapled DMG is released.

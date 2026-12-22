@@ -12,16 +12,17 @@ import { Rope } from './Rope.tsx';
 const size = `${(release.bytes / 1_000_000).toFixed(1)} MB`;
 const chip = release.intel ? 'Any Mac' : 'Apple silicon';
 
+const LID = 'Keep your Mac’s lid open: for now, closing it still puts the Mac to sleep.';
+
 type GetProps = {
   href: string;
   phoneAppUrl: string | null;
-  facts?: string[];
   /** Beside the button. */
   also?: ReactNode;
 };
 
 /** The download itself. On a phone or tablet it becomes the phone app note and a way to get this page to the Mac. */
-export function GetHoldfast({ href, phoneAppUrl, facts = [], also }: GetProps) {
+export function GetHoldfast({ href, phoneAppUrl, also }: GetProps) {
   return (
     <div className="get">
       <div className="on-mac">
@@ -29,14 +30,18 @@ export function GetHoldfast({ href, phoneAppUrl, facts = [], also }: GetProps) {
           <DownloadButton href={href} />
           {also}
         </div>
-        <p className="get-facts">{[...facts, `${chip}, macOS ${release.macos} or later`, `${release.version}, ${size}`].join(' · ')}</p>
+        <p className="get-now">
+          <b>Today’s download is the free Mac timer.</b> The phone remote is{' '}
+          <a href="#phone-app">{phoneAppUrl ? 'here too' : 'still in testing'}</a>.
+        </p>
+        <p className="get-now">{LID}</p>
         <p className="fine">
+          {chip}, macOS {release.macos} or later. {release.version}, {size}.{' '}
           {!release.notarized && (
             <>
-              <b>Not notarized by Apple yet,</b> so macOS blocks it at first. <a href="#install">How to open it</a>.{' '}
+              <b>Not notarized by Apple yet,</b> so macOS blocks it at first. <a href="#install">How to open it</a>.
             </>
           )}
-          <b>Phone app:</b> <a href="#phone-app">{phoneAppUrl ? 'get it too' : 'still in testing'}</a>.
         </p>
       </div>
       <div className="on-phone">
@@ -44,10 +49,11 @@ export function GetHoldfast({ href, phoneAppUrl, facts = [], also }: GetProps) {
           <a className="button accent" href={phoneAppUrl}>Get the phone app</a>
         ) : (
           <p className="get-phone">
-            <b>The phone app isn’t out yet.</b> It’s in testing, so there’s nothing to install on this phone today.
+            <b>The phone remote is still in testing.</b> There’s nothing to install on this phone yet.
           </p>
         )}
-        <p>The Mac app is ready. Open this page on your Mac to download it.</p>
+        <p>Today’s download is the free Mac timer. Open this page on your Mac to get it.</p>
+        <p>{LID}</p>
         <SendToMac />
         {also && <div className="cta">{also}</div>}
       </div>
@@ -210,8 +216,7 @@ export function PhoneApp({ phoneAppUrl, children }: { phoneAppUrl: string | null
       <div className="wrap">
         <div>
           <h2>
-            {phoneAppUrl ? 'Now your phone. ' : 'Your phone '}
-            <span>{phoneAppUrl ? 'Scan to get it.' : 'is next.'}</span>
+            The remote. <span>{phoneAppUrl ? 'Scan to get it.' : 'In testing.'}</span>
           </h2>
           {children}
           {phoneAppUrl ? (
