@@ -78,9 +78,7 @@ enum Settings {
       try? JSONEncoder().encode(newValue).write(to: entitlementFile, options: .atomic)
     }
   }
-  #endif
 
-  #if TEST_BUILD
   /// A one-word file standing in for something about this Mac: "lid" (open, closed, none) or "thermal" (serious).
   static func simulated(_ name: String) -> String? {
     (try? String(contentsOf: directory.appendingPathComponent(name), encoding: .utf8))?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -89,9 +87,10 @@ enum Settings {
 
   /// Exists while the lid switch may be on.
   static var lidMarker: URL { directory.appendingPathComponent("lid-switch-on") }
-  static func markLid() throws {
-    try makeDirectory()
-    try Data().write(to: lidMarker)
+  static func markLid() -> Bool {
+    if FileManager.default.fileExists(atPath: lidMarker.path) { return true }
+    try? makeDirectory()
+    return FileManager.default.createFile(atPath: lidMarker.path, contents: Data())
   }
   static var keepGoingClosed: Bool {
     get { flag("keep-going-lid-closed") }

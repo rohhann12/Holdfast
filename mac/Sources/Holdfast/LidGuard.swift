@@ -35,7 +35,7 @@ enum LidGuard {
   static func run() -> Never {
     var last = uptime(), deadline = last + silence, text = ""
     func finish() -> Never {
-      _ = KernelLid.setSleepDisabled(false)
+      restore()
       exit(0)
     }
     var signals: [DispatchSourceSignal] = []
@@ -59,7 +59,8 @@ enum LidGuard {
       guard let latest else { return }
       last = uptime()
       deadline = last + latest
-      if KernelLid.setSleepDisabled(true) { _ = write(STDOUT_FILENO, "ok\n", 3) }
+      // Marked first, so a crash at any later moment is cleaned up on the next launch.
+      if Settings.markLid(), KernelLid.setSleepDisabled(true) { _ = write(STDOUT_FILENO, "ok\n", 3) }
     }
     input.resume()
     let timer = DispatchSource.makeTimerSource(queue: .main)
@@ -74,7 +75,10 @@ enum LidGuard {
 
   /// After a crash that took the guard with it, the switch may still be on.
   static func restoreAfterCrash() {
-    guard FileManager.default.fileExists(atPath: Settings.lidMarker.path) else { return }
+    if FileManager.default.fileExists(atPath: Settings.lidMarker.path) { restore() }
+  }
+
+  private static func restore() {
     if KernelLid.setSleepDisabled(false) { try? FileManager.default.removeItem(at: Settings.lidMarker) }
   }
 }
@@ -102,14 +106,11 @@ final class GuardedLid: LidSwitch {
     heard = .distantPast
     activity.map(ProcessInfo.processInfo.endActivity)
     activity = nil
-    try? FileManager.default.removeItem(at: Settings.lidMarker)
   }
 
   private func start() {
     guard let program = Bundle.main.executableURL else { return }
     signal(SIGPIPE, SIG_IGN)
-    // Written first, so a crash at any later moment is cleaned up on the next launch.
-    guard (try? Settings.markLid()) != nil else { return }
     let process = Process(), to = Pipe(), from = Pipe()
     process.executableURL = program
     process.arguments = [LidGuard.argument]

@@ -22,9 +22,11 @@ public enum LidMode: String {
   case off
   /// On, and waiting for a session.
   case ready
+  /// Asked, and waiting a moment for macOS to accept.
+  case starting
   /// macOS has accepted the request within the last few seconds.
   case active
-  /// It ended early, or macOS has not accepted it. Closing the lid sleeps the Mac.
+  /// It ended early. Closing the lid sleeps the Mac.
   case stopped
 }
 
@@ -54,6 +56,7 @@ public final class LidProtection {
   private let now: () -> Date
   private var held = false
   private var asked: Date?
+  private var updated = Date.distantPast
   private var stop: LidStop?
   public private(set) var wanted: Bool
   public private(set) var warned: Bool
@@ -88,7 +91,10 @@ public final class LidProtection {
     guard held, wanted, stop == nil, state.closed != nil else { return letGo() }
     if !state.onAC, let percent = state.percent, percent <= Self.lowestPercent { return end(.battery) }
     if state.hot { return end(.heat) }
-    let since = asked ?? now()
+    // After a sleep or a stall the guard has let go by itself, so the wait starts again.
+    let stalled = now().timeIntervalSince(updated) > Self.patience / 2
+    updated = now()
+    let since = stalled ? now() : asked ?? now()
     asked = since
     control.keep(seconds: remainingSeconds)
     if !control.accepted && now().timeIntervalSince(since) > Self.patience { end(.refused) }
@@ -104,7 +110,7 @@ public final class LidProtection {
 
   public var report: LidReport? {
     guard let closed = conditions().closed else { return nil }
-    let mode: LidMode = !warned ? .setup : stop != nil ? .stopped : !wanted ? .off : active ? .active : held ? .stopped : .ready
+    let mode: LidMode = !warned ? .setup : stop != nil ? .stopped : !wanted ? .off : active ? .active : held ? .starting : .ready
     return LidReport(closed: closed, mode: mode, stop: stop)
   }
 

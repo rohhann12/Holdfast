@@ -38,7 +38,22 @@ Then, for each release (this uploads the app to Apple):
 The display face is Sofia Sans Extra Condensed (SIL Open Font License, Resources/Fonts/OFL.txt).
 
 ## Limits
-- It cannot wake a sleeping Mac. Closing the lid, choosing Sleep, an empty battery or shutdown takes it offline.
+- It cannot wake a sleeping Mac. Choosing Sleep, an empty battery or shutdown takes it offline. So does closing the lid,
+  unless "Keep going with the lid closed" is on during a session.
+
+## Lid closed
+- Off until someone reads the heat warning on this Mac. Then it applies to every session until turned off.
+- It uses the kernel's `kPMSetClamshellSleepState` call: no password or helper to install. Apple's header names it, but
+  the behaviour is undocumented, so a macOS update could break it.
+- The setting is shared by the whole Mac and outlives the process that set it. A second copy of the app (`--lid-guard`) holds
+  it and clears it when the session ends, the app goes away, or the app is silent for 20 seconds. The next launch clears
+  one left behind, and so does a restart.
+- It stops at 10% battery without power, or when macOS reports a serious or critical temperature, and says why.
+- Known gap: macOS can clear the setting when the charger or a display is plugged in or removed. With the lid closed, the
+  Mac then sleeps at once. The app says so afterwards.
+- The built-in screen is told to turn off when the lid closes. Whether it locks follows the Mac's own Lock Screen setting.
+- Test builds: `HOLDFAST_FAKE_LID=<file>` records the switch instead of using it, and the files `lid` (open, closed, none)
+  and `thermal` (serious) in `HOLDFAST_HOME` stand in for the real ones.
 - The relay can read request bodies (hold times, device names) but cannot forge commands: phone and Mac
   sign every message with a key that is never sent.
 - The unlock is not tamper-proof and must not be treated as a licence check.

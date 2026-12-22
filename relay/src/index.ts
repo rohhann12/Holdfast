@@ -3,7 +3,7 @@ import { cors, fail } from "./reply";
 
 export { MacRelay };
 
-const ROUTE = /^\/v1\/mac\/([0-9a-f]{32})(\/socket|\/test\/entitlement|\/entitlement|\/v1\/(?:status|pair|hold|extend|set-end|release|unpair))$/;
+const ROUTE = /^\/v1\/mac\/([0-9a-f]{32})(\/socket|\/test\/entitlement|\/entitlement|\/v1\/(?:status|pair|hold|extend|set-end|lid|release|unpair))$/;
 const MAX_BODY = 4096;
 
 async function readBody(request: Request): Promise<Uint8Array<ArrayBuffer> | null> {
