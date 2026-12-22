@@ -11,7 +11,7 @@ import { Footer } from '../Page.tsx';
 
 const DMG = '/Holdfast.dmg';
 
-const title = 'Holdfast: your Mac’s sleep, on remote';
+const title = 'Holdfast: tell your Mac to stay up, from your phone';
 const description =
   'Keep your Mac awake from your phone, add time, and let it sleep when you’re done. The phone remote is in testing. Today’s download is the free Mac timer.';
 
@@ -22,6 +22,7 @@ const QUESTIONS = [
   ['Which Macs does it run on?', 'Macs with Apple silicon, on macOS 13 or later. It doesn’t run on Intel Macs.'],
   ['Why does macOS block it?', 'Apple checks apps from known developers before macOS opens them without a warning. That’s called notarizing, and this build hasn’t been through it yet. You can allow it yourself with Open Anyway.'],
   ['Can I control it from my phone?', 'Not yet. We’re testing the remote on iPhone, and phone control isn’t in today’s Mac download.'],
+  ['Can I close the lid?', 'Not for now. Closing the lid puts your Mac to sleep even while the timer is running, so leave it open.'],
   ['Can it wake a Mac that’s asleep?', 'No, and the remote won’t either. Holdfast keeps an awake Mac from idling to sleep, so start a session before you walk away.'],
   ['Does it need the internet?', 'Today’s timer doesn’t. It runs on your Mac alone.'],
   ['How do I remove it?', 'Click the ring, choose Quit Holdfast, then drag Holdfast from Applications to the Trash.'],
@@ -46,8 +47,8 @@ export default function Download() {
       <main id="top">
         <Hero>
           <HeroHead
-            title="Your Mac’s sleep."
-            then="On remote."
+            title="Tell your Mac to stay up."
+            then="From your phone."
             lead="Keep your Mac awake from your phone, add time when a job runs long, and let it sleep when you’re done. No more getting stuck with a Mac that dozed off."
           >
             <GetHoldfast href={DMG} phoneAppUrl={PHONE_APP_URL} />

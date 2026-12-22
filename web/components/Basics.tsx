@@ -78,7 +78,7 @@ export function LastWord() {
             at a time, at most. When the timer runs out, your usual sleep settings take over.
           </p>
           <ul>
-            <li><b>Close the lid</b> and your Mac sleeps, timer or not.</li>
+            <li><b>Keep the lid open.</b> For now, closing it puts your Mac to sleep, timer or not.</li>
             <li><b>Choose Sleep</b> and it sleeps.</li>
             <li><b>Low battery</b> still wins.</li>
             <li><b>Quit Holdfast</b> and the session ends.</li>

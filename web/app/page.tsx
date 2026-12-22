@@ -38,6 +38,7 @@ const QUESTIONS = [
   ['Do I need an account?', 'Not for the Mac timer. You need one for Pro, so your Mac can check that remote control is yours.'],
   ['What passes through the internet?', 'Commands go from your phone, through Holdfast’s relay, to the app on your Mac. Phone and Mac sign every message with a key that never leaves them, so the relay can’t forge one. It can see session lengths and device names.'],
   ['Can someone else control my Mac?', 'A phone needs the QR code and the 4 digits on your Mac’s screen, and then your click on Allow. You can remove a phone in Holdfast’s Settings on the Mac at any time. Holdfast only keeps the Mac awake; it can’t run anything.'],
+  ['Can I close the lid?', 'Not for now. Closing the lid puts your Mac to sleep even while the timer is running, so leave it open.'],
   ['Which Macs does it run on?', 'Macs with Apple silicon, on macOS 13 or later.'],
 ];
 
@@ -87,8 +88,8 @@ export default async function Home() {
       <main>
         <Hero>
           <HeroHead
-            title="Your Mac’s sleep."
-            then="On remote."
+            title="Tell your Mac to stay up."
+            then="From your phone."
             lead="Keep your Mac awake from your phone, add time when a job runs long, and let it sleep when you’re done. No more getting stuck with a Mac that dozed off. The remote is part of Pro."
           >
             <GetHoldfast href={DMG} phoneAppUrl={iphoneAppUrl} also={<Link className="button line" href="/pro">Get Pro</Link>} />

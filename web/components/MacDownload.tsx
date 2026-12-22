@@ -12,6 +12,8 @@ import { Rope } from './Rope.tsx';
 const size = `${(release.bytes / 1_000_000).toFixed(1)} MB`;
 const chip = release.intel ? 'Any Mac' : 'Apple silicon';
 
+const LID = 'Keep your Mac’s lid open: for now, closing it still puts the Mac to sleep.';
+
 type GetProps = {
   href: string;
   phoneAppUrl: string | null;
@@ -32,6 +34,7 @@ export function GetHoldfast({ href, phoneAppUrl, also }: GetProps) {
           <b>Today’s download is the free Mac timer.</b> The phone remote is{' '}
           <a href="#phone-app">{phoneAppUrl ? 'here too' : 'still in testing'}</a>.
         </p>
+        <p className="get-now">{LID}</p>
         <p className="fine">
           {chip}, macOS {release.macos} or later. {release.version}, {size}.{' '}
           {!release.notarized && (
@@ -50,6 +53,7 @@ export function GetHoldfast({ href, phoneAppUrl, also }: GetProps) {
           </p>
         )}
         <p>Today’s download is the free Mac timer. Open this page on your Mac to get it.</p>
+        <p>{LID}</p>
         <SendToMac />
         {also && <div className="cta">{also}</div>}
       </div>

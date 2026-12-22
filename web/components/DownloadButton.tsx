@@ -25,7 +25,7 @@ export function SendToMac({ label = 'Send this page to my Mac', small }: { label
   async function send() {
     const url = location.origin + location.pathname;
     try {
-      if (navigator.share) await navigator.share({ title: 'Holdfast: your Mac’s sleep, on remote', url });
+      if (navigator.share) await navigator.share({ title: 'Holdfast: tell your Mac to stay up, from your phone', url });
       else {
         await navigator.clipboard.writeText(url);
         setDone('Link copied');
