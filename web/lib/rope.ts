@@ -1,4 +1,4 @@
-/** The rope geometry of the Holdfast phone app (HoldfastMobile/src/ui/geometry.ts), so both draw the same rope. */
+/** The rope geometry of the Holdfast phone app (mobile/src/ui/geometry.ts), so both draw the same rope. */
 export type Point = readonly [x: number, y: number];
 
 export const STOPS = [15, 30, 60, 120, 240, 480];
@@ -17,6 +17,16 @@ export function fractionOf(minutes: number): number {
 export function nearestStop(fraction: number): number {
   const index = Math.round(fraction * STOPS.length) - 1;
   return STOPS[Math.min(STOPS.length - 1, Math.max(0, index))];
+}
+
+/** The time at a place on the line, on the grid the phone app uses: 5 minutes, or 15 above four hours. */
+export function minutesAt(fraction: number): number {
+  const place = Math.min(1, Math.max(0, fraction)) * STOPS.length;
+  const i = Math.min(STOPS.length - 1, Math.floor(place));
+  const from = STOPS[i - 1] ?? 0;
+  const minutes = from + (place - i) * (STOPS[i] - from);
+  const grid = minutes > 240 ? 15 : 5;
+  return Math.max(5, Math.round(minutes / grid) * grid);
 }
 
 export function curve(from: number, to: number, y: (x: number) => number, step = 5): Point[] {
