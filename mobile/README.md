@@ -37,6 +37,12 @@ limit, and never a time the Mac did not estimate. While the app is open it reads
 An answer older than 25 seconds fades the countdown and says so. When the Mac is offline or two reads fail, the session
 screen gives way to "Your Mac stopped answering", with the time the session was due to end and when the Mac was last seen.
 
+## The lid
+
+Closed-lid mode is one setting on the Mac, switched with `/v1/lid` once its heat warning has been read there. The words are
+in `src/ui/lid.ts`: the app says the lid can be closed only while a fresh answer has `lidMode` `active`. With the lid closed,
+turning the mode off or ending the session puts the Mac to sleep, so both ask first. Macs without the fields get the old line.
+
 ## Limits
 
 - No remote wake. An asleep or offline Mac is reported as such.

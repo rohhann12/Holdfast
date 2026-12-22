@@ -7,6 +7,6 @@ export { parsePairingQr, pairDevice } from './pairing';
 export type { PairingQr, PairingQrResult, PairDeviceInput } from './pairing';
 export type { RelayFetch } from './transport';
 export { createDemoClient } from './demoClient';
-export type { DemoClient, DemoPower } from './demoClient';
+export type { DemoClient, DemoLid, DemoPower } from './demoClient';
 export { pairingStore } from './pairingStore';
 export { useHelperController } from './useHelperController';

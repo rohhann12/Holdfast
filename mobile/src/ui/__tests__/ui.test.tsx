@@ -1,8 +1,9 @@
 /// <reference types="jest" />
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ComponentProps } from 'react';
+import { Alert } from 'react-native';
 
-import { type Controller, type MacStatus, RelayError } from '../../core/types';
+import { type Controller, type Lid, type MacStatus, RelayError } from '../../core/types';
 import { formatAgo, formatClock, formatLastSeen, spokenDuration } from '../format';
 import { curve, fractionOf, LONG_STOPS, nearestStop, STOPS, strands } from '../geometry';
 import { HomeScreen } from '../HomeScreen';
@@ -36,6 +37,7 @@ function controller(overrides: Partial<Controller> = {}): Controller {
     hold: jest.fn(),
     extend: jest.fn(),
     setEnd: jest.fn(),
+    setLid: jest.fn(),
     release: jest.fn(),
     ...overrides,
   };
@@ -507,6 +509,125 @@ describe('a Mac that goes quiet during a session', () => {
     expect(screen.getByText(/^Last answer at .* isn’t confirmed\.$/)).toBeTruthy();
     expect(screen.queryByText(/^Awake until/)).toBeNull();
     expect(screen.getByLabelText('59 minutes left, not confirmed')).toBeTruthy();
+  });
+});
+
+describe('the lid', () => {
+  const SLEEPS = /^Closing the lid, choosing Sleep or a low battery still puts it to sleep\./;
+  const lidSwitch = () => screen.getByRole('switch', { name: 'Keep going with the lid closed' });
+  const during = (lid?: Lid, more: Partial<Controller> = {}) =>
+    controller({
+      status: { held: true, remainingSeconds: 3600, keepDisplayOn: false, available: true, lid },
+      holdSecondsLeft: 3600, holdEndsAt: 3600000, checkedAt: 0, ...more,
+    });
+
+  test('can be closed only once the Mac says macOS accepted it', async () => {
+    const { rerender } = await render(home(during({ closed: false, mode: 'active' })));
+    expect(screen.getByText('You can close the lid now.')).toBeTruthy();
+    expect(lidSwitch()).toBeChecked();
+    for (const mode of ['setup', 'off', 'ready', 'starting', 'stopped'] as const) {
+      await rerender(home(during({ closed: false, mode })));
+      expect(screen.queryByText(/You can close the lid now/)).toBeNull();
+    }
+    await rerender(home(during()));
+    expect(screen.getByText(SLEEPS)).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
+  });
+
+  test('is not promised once the Mac goes quiet', async () => {
+    await render(home(during({ closed: true, mode: 'active' }, { stale: true })));
+    expect(screen.queryByText(/still awake/)).toBeNull();
+    expect(screen.getByText('On at the last answer, but not confirmed now.')).toBeTruthy();
+  });
+
+  test('is shown closed while the Mac keeps going', async () => {
+    await render(home(during({ closed: true, mode: 'active' })));
+    expect(screen.getByText('Online, lid closed, held awake')).toBeTruthy();
+    expect(screen.getByText('The lid is closed. Your Mac is still awake.')).toBeTruthy();
+  });
+
+  test('is switched from the phone, with and without a session', async () => {
+    const running = during({ closed: false, mode: 'off' });
+    const { rerender } = await render(home(running));
+    expect(lidSwitch()).not.toBeChecked();
+    expect(screen.getByText('Closing the lid puts it to sleep.')).toBeTruthy();
+    await fireEvent.press(lidSwitch());
+    expect(running.setLid).toHaveBeenCalledWith(true);
+
+    const idle = controller({ status: { ...IDLE, lid: { closed: false, mode: 'ready' } } });
+    await rerender(home(idle));
+    expect(screen.getByText('Keep it open until the session has started.')).toBeTruthy();
+    await fireEvent.press(lidSwitch());
+    expect(idle.setLid).toHaveBeenCalledWith(false);
+  });
+
+  test.each([
+    ['Keep going with the lid closed', 'Turn off', 'setLid'],
+    ['End session', 'End session', 'release'],
+  ] as const)('asks before “%s” would put a closed Mac to sleep', async (control, confirm, action) => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const open = during({ closed: false, mode: 'active' });
+    const { rerender } = await render(home(open));
+    await fireEvent.press(screen.getByText(control));
+    expect(open[action]).toHaveBeenCalledTimes(1);
+    expect(alert).not.toHaveBeenCalled();
+
+    const closed = during({ closed: true, mode: 'active' });
+    await rerender(home(closed));
+    await fireEvent.press(screen.getByText(control));
+    expect(closed[action]).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('will go to sleep'), expect.any(Array));
+    alert.mock.calls[0][2]!.find(({ text }) => text === confirm)!.onPress!();
+    expect(closed[action]).toHaveBeenCalledTimes(1);
+    alert.mockRestore();
+  });
+
+  test('keeps the last confirmed setting while the Mac is asked', async () => {
+    const state = during({ closed: false, mode: 'off' }, { busy: 'setLid' });
+    await render(home(state));
+    expect(screen.getByText('Asking…')).toBeTruthy();
+    expect(lidSwitch()).not.toBeChecked();
+    await fireEvent.press(lidSwitch());
+    expect(state.setLid).not.toHaveBeenCalled();
+  });
+
+  test('sends a first-time user to the Mac', async () => {
+    const { rerender } = await render(home(controller({ status: { ...IDLE, available: false, lid: { closed: false, mode: 'setup' } } })));
+    expect(screen.getByText(/^An idle Mac can drop offline\..*in Holdfast on your Mac once\.$/)).toBeTruthy();
+    await rerender(home(during({ closed: false, mode: 'setup' })));
+    expect(screen.queryByRole('switch')).toBeNull();
+    expect(screen.getByText(/in Holdfast on your Mac once\.$/)).toBeTruthy();
+  });
+
+  test.each([
+    ['battery', /because the battery is low/],
+    ['heat', /got too hot/],
+    ['slept', /slept with the lid closed/],
+    ['refused', /didn’t accept/],
+    ['something_new', /^Closed-lid mode stopped\./],
+  ])('says why it stopped: %s', async (stop, words) => {
+    await render(home(during({ closed: false, mode: 'stopped', stop })));
+    expect(screen.getByText(words)).toBeTruthy();
+    expect(lidSwitch()).not.toBeChecked();
+    expect(screen.getByText(/Closing the lid puts it to sleep\.$/)).toBeTruthy();
+  });
+
+  test('is read again soon while macOS is being asked', async () => {
+    jest.useFakeTimers();
+    const state = during({ closed: false, mode: 'starting' });
+    await render(home(state));
+    await act(async () => { jest.advanceTimersByTime(2000); });
+    expect(state.poll).toHaveBeenCalledTimes(1);
+    jest.useRealTimers();
+  });
+
+  test('is named as a reason for silence only when it was not covered', async () => {
+    const error = new RelayError('mac_offline', 'x');
+    const lost = { endsAt: 3600000, answeredAt: 0 };
+    const { rerender } = await render(home(controller({ error, lost: { ...lost, lid: { closed: false, mode: 'off' } } })));
+    expect(screen.getByText(/Closing the lid does that while closed-lid mode is off/)).toBeTruthy();
+    await rerender(home(controller({ error, lost: { ...lost, lid: { closed: true, mode: 'active' } } })));
+    expect(screen.getByText(/even with the lid closed, but it may be asleep or offline now/)).toBeTruthy();
   });
 });
 

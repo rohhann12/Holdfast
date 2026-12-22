@@ -95,3 +95,20 @@ it('simulates a Mac that goes quiet during a session', async () => {
   await expect(client.status()).rejects.toMatchObject({ kind: 'mac_offline', lastSeen: 5 });
   await expect(client.release()).rejects.toMatchObject({ kind: 'mac_offline' });
 });
+
+it('sleeps with its lid closed unless closed-lid mode covers a session', async () => {
+  const client = createDemoClient({ now: () => 5000, lid: 'open' });
+  await expect(client.setLid(true)).resolves.toMatchObject({ lid: { closed: false, mode: 'ready' } });
+  await expect(client.hold(60, false)).resolves.toMatchObject({ lid: { closed: false, mode: 'active' } });
+  client.moveLid('closed');
+  await expect(client.status()).resolves.toMatchObject({ held: true, lid: { closed: true, mode: 'active' } });
+  await expect(client.setLid(false)).rejects.toMatchObject({ kind: 'mac_offline', lastSeen: 5 });
+});
+
+it('simulates closed-lid mode that was never set up, and one that stopped', async () => {
+  const client = createDemoClient({ lid: 'not_set_up' });
+  await expect(client.setLid(true)).rejects.toMatchObject({ kind: 'lid_setup_needed' });
+  client.moveLid('stopped');
+  await expect(client.status()).resolves.toMatchObject({ lid: { mode: 'stopped', stop: 'battery' } });
+  await expect(client.setLid(true)).resolves.toMatchObject({ lid: { closed: false, mode: 'ready' } });
+});

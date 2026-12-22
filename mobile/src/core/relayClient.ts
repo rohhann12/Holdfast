@@ -10,7 +10,7 @@ import {
   type RelayFetch,
   type Reply,
 } from './transport';
-import { RelayError, type MacStatus, type Pairing, type RelayClient, type RelayErrorKind } from './types';
+import { RelayError, type Lid, type LidMode, type MacStatus, type Pairing, type RelayClient, type RelayErrorKind } from './types';
 
 export type RelayClientOptions = { fetch?: RelayFetch; timeoutMs?: number; now?: () => number };
 
@@ -27,12 +27,30 @@ const SIGNED_ERRORS: Partial<Record<string, [number, string]>> = {
   remote_locked: [403, REMOTE_LOCKED],
   not_found: [404, 'The Mac does not support this request.'],
   not_held: [409, 'That session had already ended.'],
+  no_lid: [409, 'This Mac has no lid.'],
+  lid_setup_needed: [409, 'Turn on closed-lid mode in Holdfast on your Mac first.'],
   power_refused: [500, 'macOS refused to keep the Mac awake.'],
   storage_failed: [500, 'The Mac could not save the change.'],
 };
 
 const optionalInteger = (value: unknown, max: number) =>
   value === undefined || (Number.isSafeInteger(value) && (value as number) >= 0 && (value as number) <= max);
+
+const LID_MODES: string[] = ['setup', 'off', 'ready', 'starting', 'active', 'stopped'] satisfies LidMode[];
+
+/** A mode this version does not know is left out, so nothing is ever promised about it. */
+function parseLid({ lidClosed, lidMode, lidStop }: Record<string, unknown>): { lid?: Lid } {
+  if (lidClosed === undefined && lidMode === undefined) return {};
+  if (
+    typeof lidClosed !== 'boolean' ||
+    typeof lidMode !== 'string' ||
+    (lidStop !== undefined && typeof lidStop !== 'string')
+  ) {
+    throw badResponse();
+  }
+  if (!LID_MODES.includes(lidMode)) return {};
+  return { lid: { closed: lidClosed, mode: lidMode as LidMode, ...(lidStop !== undefined && { stop: lidStop }) } };
+}
 
 function parseStatus(data: Record<string, unknown>): MacStatus {
   const { held, remainingSeconds, keepDisplayOn, available } = data;
@@ -45,7 +63,7 @@ function parseStatus(data: Record<string, unknown>): MacStatus {
   ) {
     throw badResponse();
   }
-  const status = { held, remainingSeconds: remainingSeconds as number, keepDisplayOn, available };
+  const status = { held, remainingSeconds: remainingSeconds as number, keepDisplayOn, available, ...parseLid(data) };
   const { power, maxSeconds, cutByBattery, batteryPercent, batterySeconds } = data;
   if (maxSeconds === undefined) return status;
   if (
@@ -128,6 +146,7 @@ export function createRelayClient(pairing: Pairing, options: RelayClientOptions 
     extend: async (minutes) => parseStatus(await request('POST', '/v1/extend', { minutes })),
     setEnd: async (remainingSeconds) =>
       parseStatus(await request('POST', '/v1/set-end', { remainingSeconds })),
+    setLid: async (on) => parseStatus(await request('POST', '/v1/lid', { on })),
     release: async () => parseStatus(await request('POST', '/v1/release', {})),
     unpair: async () => {
       await request('POST', '/v1/unpair', {});

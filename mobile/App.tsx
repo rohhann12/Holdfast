@@ -10,6 +10,7 @@ import {
   type Connection,
   createDemoClient,
   type DemoClient,
+  type DemoLid,
   type DemoPower,
   createRelayClient,
   pairDevice,
@@ -36,12 +37,13 @@ type MainProps = {
   connection: Connection;
   demoClient: DemoClient;
   power: DemoPower;
+  lid: DemoLid;
   onTestState: (state: DemoTestState) => void;
   onPage: (page: SheetPage) => void;
   onForget: (pairing: Pairing) => void;
 };
 
-function Main({ connection, demoClient, power, onTestState, onPage, onForget }: MainProps) {
+function Main({ connection, demoClient, power, lid, onTestState, onPage, onForget }: MainProps) {
   const client = useMemo(
     () =>
       connection.kind === 'demo'
@@ -54,7 +56,7 @@ function Main({ connection, demoClient, power, onTestState, onPage, onForget }: 
 
   useEffect(() => {
     void refresh();
-  }, [power, refresh]);
+  }, [power, lid, refresh]);
 
   return (
     <HomeScreen
@@ -75,8 +77,9 @@ export default function App() {
   const [connection, setConnection] = useState<Connection | null>(null);
   const [pairings, setPairings] = useState<Pairing[]>([]);
   const [testState, setTestState] = useState<DemoTestState>(undefined);
-  const demoClient = useMemo(() => createDemoClient({ testState }), [testState]);
+  const demoClient = useMemo(() => createDemoClient({ testState, lid: 'open' }), [testState]);
   const [power, setPower] = useState<DemoPower>('ac');
+  const [lid, setLid] = useState<DemoLid>('open');
   const [page, setPage] = useState<SheetPage | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [fontsLoaded, fontError] = useFonts({ [DISPLAY]: SofiaSansExtraCondensed_800ExtraBold });
@@ -97,14 +100,22 @@ export default function App() {
   }, []);
 
   function changeTestState(state: DemoTestState) {
-    // A new state is a new simulated Mac, which starts plugged in.
-    if (state !== testState) setPower('ac');
+    // A new state is a new simulated Mac, which starts plugged in with its lid open.
+    if (state !== testState) {
+      setPower('ac');
+      setLid('open');
+    }
     setTestState(state);
   }
 
   function changePower(next: DemoPower) {
     demoClient.setPower(next);
     setPower(next);
+  }
+
+  function changeLid(next: DemoLid) {
+    demoClient.moveLid(next);
+    setLid(next);
   }
 
   const pair: PairingFlowProps['onPair'] = async (qr, code, { signal, onApprovalPending }) => {
@@ -174,6 +185,7 @@ export default function App() {
           connection={connection}
           demoClient={demoClient}
           power={power}
+          lid={lid}
           onTestState={changeTestState}
           onPage={setPage}
           onForget={confirmForget}
@@ -191,6 +203,8 @@ export default function App() {
         onTestState={changeTestState}
         power={power}
         onPower={changePower}
+        lid={lid}
+        onLid={changeLid}
         onSelect={setConnection}
         onLeaveDemo={leaveDemo}
         onPair={pair}

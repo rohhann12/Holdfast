@@ -233,3 +233,29 @@ it.each([
 ])('rejects a malformed battery %j', async (body) => {
   expect((await failure(client(signed(200, body)).status())).kind).toBe('bad_response');
 });
+
+it('turns closed-lid mode on and reads the lid from the answer', async () => {
+  const fetch = signed(200, { ...powered, lidClosed: false, lidMode: 'starting' });
+  await expect(client(fetch).setLid(true)).resolves.toEqual({ ...powered, lid: { closed: false, mode: 'starting' } });
+  const [url, init] = fetch.mock.calls[0];
+  expect(url).toBe(`https://relay.example/v1/mac/${pairing.macId}/v1/lid`);
+  expect(init).toMatchObject({ method: 'POST', body: '{"on":true}' });
+  const stopped = signed(200, { ...powered, lidClosed: true, lidMode: 'stopped', lidStop: 'heat' });
+  expect((await client(stopped).status()).lid).toEqual({ closed: true, mode: 'stopped', stop: 'heat' });
+});
+
+it('leaves out a lid that is missing or in a mode it does not know', async () => {
+  expect(await client(signed(200, powered)).status()).not.toHaveProperty('lid');
+  expect(await client(signed(200, { ...powered, lidClosed: true, lidMode: 'magic' })).status()).not.toHaveProperty('lid');
+});
+
+it.each([{ lidClosed: 'yes', lidMode: 'off' }, { lidClosed: true }, { lidMode: 'off' }, { lidClosed: true, lidMode: 'stopped', lidStop: 3 }])(
+  'rejects a malformed lid %j',
+  async (lid) => {
+    expect((await failure(client(signed(200, { ...powered, ...lid })).status())).kind).toBe('bad_response');
+  },
+);
+
+it.each(['no_lid', 'lid_setup_needed'])('reports %s from the Mac', async (error) => {
+  expect((await failure(client(signed(409, { error })).setLid(true))).kind).toBe(error);
+});

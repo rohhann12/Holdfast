@@ -13,9 +13,25 @@ export type MacStatus = {
   batteryPercent?: number;
   /** About how long the charge should last. Missing on mains power and while macOS has no estimate. */
   batterySeconds?: number;
+  /** Missing on a Mac without a lid, and on Macs that do not report one. */
+  lid?: Lid;
 };
 
 export type Power = 'ac' | 'battery';
+
+/**
+ * Closed-lid mode, which keeps a session going with the lid closed. `setup`: never turned on at the Mac, which has to
+ * come first. `ready`: on, waiting for a session. `starting`: asked, not accepted by macOS yet. Only `active` means
+ * macOS has accepted it. `stopped`: it ended early.
+ */
+export type LidMode = 'setup' | 'off' | 'ready' | 'starting' | 'active' | 'stopped';
+
+export type Lid = {
+  closed: boolean;
+  mode: LidMode;
+  /** Why it stopped: `battery`, `heat`, `slept`, `refused`, or a reason this version does not know. */
+  stop?: string;
+};
 
 export type RelayErrorKind =
   | 'mac_offline'
@@ -29,6 +45,9 @@ export type RelayErrorKind =
   | 'bad_signature'
   | 'replay'
   | 'not_held'
+  | 'no_lid'
+  /** Closed-lid mode has to be turned on at the Mac the first time. */
+  | 'lid_setup_needed'
   | 'wrong_code'
   | 'denied'
   | 'pairing_closed'
@@ -74,6 +93,8 @@ export interface RelayClient {
   extend(minutes: number): Promise<MacStatus>;
   /** Makes the running session end this long after the Mac gets the request. */
   setEnd(remainingSeconds: number): Promise<MacStatus>;
+  /** Turns closed-lid mode on or off. It is a setting on the Mac, not part of one session. */
+  setLid(on: boolean): Promise<MacStatus>;
   release(): Promise<MacStatus>;
   unpair(): Promise<void>;
 }
@@ -100,13 +121,15 @@ export type Connection =
   | { kind: 'demo' }
   | { kind: 'paired'; pairing: Pairing };
 
-export type ActionName = 'refresh' | 'hold' | 'extend' | 'setEnd' | 'release';
+export type ActionName = 'refresh' | 'hold' | 'extend' | 'setEnd' | 'setLid' | 'release';
 
 export type LostSession = {
   /** Local epoch ms when it was due to end. */
   endsAt: number;
   /** Local epoch ms of the Mac's last answer. */
   answeredAt: number;
+  /** What the Mac last said about its lid. */
+  lid?: Lid;
 };
 
 export type ControllerState = {
@@ -136,5 +159,6 @@ export type Controller = ControllerState & {
   hold(minutes: number, keepDisplayOn: boolean): Promise<void>;
   extend(minutes: number): Promise<void>;
   setEnd(remainingSeconds: number): Promise<void>;
+  setLid(on: boolean): Promise<void>;
   release(): Promise<void>;
 };
