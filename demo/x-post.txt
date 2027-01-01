@@ -1,0 +1,5 @@
+I built Holdfast to keep my Mac awake while a build runs.
+
+Set a timer from the menu bar, then walk away. With the iPhone app paired, you can start a session, add 15 minutes or end it from your phone.
+
+Here’s a demo of the remote controls.
